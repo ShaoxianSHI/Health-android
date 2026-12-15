@@ -1,0 +1,41 @@
+# Android / Gradle
+.gradle/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+output-metadata.json
+
+# 签名材料，绝不入库
+*.jks
+*.keystore
+keystore.properties
+release/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# 测试与性能
+*.hprof
+/app/build/reports/
+/app/build/outputs/
+
+# 本地临时
+*.log
+tmp/
+docs/screenshots/

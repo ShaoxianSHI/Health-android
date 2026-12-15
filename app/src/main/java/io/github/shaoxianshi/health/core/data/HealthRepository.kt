@@ -1,0 +1,217 @@
+package io.github.shaoxianshi.health.core.data
+
+import io.github.shaoxianshi.health.core.data.cache.SnapshotCache
+import io.github.shaoxianshi.health.core.data.garmin.AccessToken
+import io.github.shaoxianshi.health.core.data.garmin.GarminApi
+import io.github.shaoxianshi.health.core.data.garmin.GarminApiException
+import io.github.shaoxianshi.health.core.data.settings.CachedToken
+import io.github.shaoxianshi.health.core.data.settings.CredentialStore
+import io.github.shaoxianshi.health.core.data.settings.maskApiKey
+import io.github.shaoxianshi.health.core.model.ActivityRecord
+import io.github.shaoxianshi.health.core.model.DateRange
+import io.github.shaoxianshi.health.core.model.HealthSnapshot
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+/** API Key 被撤销、过期或无权访问。需要用户回 Garmin Connect 重新创建 Key。 */
+class SessionExpiredException(cause: Throwable? = null) : Exception("Garmin session expired", cause)
+
+class GarminNotConnectedException : Exception("No Garmin API key")
+
+/**
+ * 健康数据的唯一入口：凭据管理、Token 换取与刷新、按日期范围拉取、合并并写入离线快照。
+ *
+ * 页面只认识 [HealthSnapshot]，不直接接触 HTTP、Token 或 Garmin JSON。
+ */
+class HealthRepository(
+    private val api: GarminApi,
+    private val credentials: CredentialStore,
+    private val cache: SnapshotCache,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    fun hasApiKey(): Boolean = credentials.hasApiKey()
+
+    fun maskedApiKey(): String? = credentials.readApiKey()?.let(::maskApiKey)
+
+    fun tokenExpiresAtMillis(): Long? =
+        credentials.readApiKey()?.let { credentials.readToken(it)?.expiresAtMillis }
+
+    suspend fun loadSnapshot(): HealthSnapshot? = cache.read()
+
+    /**
+     * 用 Personal API Key 验证连接并保存凭据。任何一步失败都不会覆盖旧的可用凭据。
+     */
+    suspend fun connect(rawApiKey: String): HealthSnapshot = withContext(ioDispatcher) {
+        val apiKey = normalizeApiKey(rawApiKey)
+        if (apiKey.isBlank()) throw GarminApiException(GarminApiException.Kind.InvalidApiKey)
+        val token = api.exchangeToken(apiKey)
+        val profile = try {
+            api.fetchProfile(token.value)
+        } catch (e: GarminApiException) {
+            if (e.kind == GarminApiException.Kind.Unauthorized) {
+                throw GarminApiException(GarminApiException.Kind.InvalidApiKey, e.httpCode, e)
+            }
+            throw e
+        }
+        cache.clear()
+        credentials.saveApiKey(apiKey)
+        credentials.saveToken(apiKey, token.toCached())
+        val snapshot = HealthSnapshot(profile = profile, syncedAtMillis = 0L)
+        cache.write(snapshot)
+        snapshot
+    }
+
+    /**
+     * 拉取 [from]..[to]（含两端）并按天/按活动合并进现有快照。
+     *
+     * 每次同步会更新该范围内缺失或被删除的记录；范围外的历史数据保持不变。
+     * Token 过期会自动用 Key 重新换取；数据请求 401 时强制换一次 Token 重试。
+     */
+    suspend fun sync(snapshot: HealthSnapshot?, from: LocalDate, to: LocalDate): HealthSnapshot {
+        require(!to.isBefore(from)) { "Invalid sync range: $from..$to" }
+        val base = snapshot ?: cache.read() ?: HealthSnapshot()
+        val profile = base.profile ?: withToken { token -> api.fetchProfile(token) }
+
+        val daily = splitRange(from, to, maxDays = 90).flatMap { range ->
+            withToken { token -> api.fetchDailySummaries(token, range.from, range.to) }
+        }
+        val sleep = splitRange(from, to, maxDays = 30).flatMap { range ->
+            withToken { token -> api.fetchSleep(token, range.from, range.to) }
+        }
+        val hrv = splitRange(from, to, maxDays = 180).flatMap { range ->
+            withToken { token -> api.fetchHrv(token, range.from, range.to) }
+        }
+        val activities = splitRange(from, to, maxDays = 60).flatMap { range ->
+            fetchAllActivities(range)
+        }
+
+        val ranges = mergeRanges(base.loadedRanges, DateRange(from, to))
+        val merged = HealthSnapshot(
+            profile = profile,
+            daily = (base.daily.filterOutRange(from, to) { it.date } + daily).distinctBy { it.date }.sortedBy { it.date },
+            sleep = (base.sleep.filterOutRange(from, to) { it.date } + sleep).distinctBy { it.date }.sortedBy { it.date },
+            hrv = (base.hrv.filterOutRange(from, to) { it.date } + hrv).distinctBy { it.date }.sortedBy { it.date },
+            activities = (base.activities.filterOutRange(from, to) { it.date } + activities)
+                .distinctBy { it.id }
+                .sortedByDescending { it.start },
+            loadedRanges = ranges,
+            loadedFrom = ranges.minOfOrNull { it.from },
+            loadedTo = ranges.maxOfOrNull { it.to },
+            syncedAtMillis = nowMillis(),
+        )
+        cache.write(merged)
+        return merged
+    }
+
+    suspend fun disconnect() = withContext(ioDispatcher) {
+        credentials.clearAll()
+        cache.clear()
+    }
+
+    private suspend fun <T> withToken(call: suspend (String) -> T): T = withContext(ioDispatcher) {
+        val apiKey = credentials.readApiKey() ?: throw GarminNotConnectedException()
+        val cached = credentials.readToken(apiKey)?.takeIf {
+            it.expiresAtMillis > nowMillis() + TOKEN_REFRESH_MARGIN_MS
+        }
+        val current = cached ?: exchange(apiKey).also { credentials.saveToken(apiKey, it) }
+        try {
+            call(current.token)
+        } catch (e: GarminApiException) {
+            if (e.kind != GarminApiException.Kind.Unauthorized) throw e
+            // 访问令牌可能被提前撤销：强制换一次；仍 401 就判定 Key 失效。
+            val refreshed = exchange(apiKey)
+            credentials.saveToken(apiKey, refreshed)
+            try {
+                call(refreshed.token)
+            } catch (e2: GarminApiException) {
+                if (e2.kind == GarminApiException.Kind.Unauthorized ||
+                    e2.kind == GarminApiException.Kind.InvalidApiKey
+                ) {
+                    throw SessionExpiredException(e2)
+                }
+                throw e2
+            }
+        }
+    }
+
+    /** 活动列表每页最多 100 条；按 start 翻页，单个分片最多翻 5 页（500 条）。 */
+    private suspend fun fetchAllActivities(range: DateRange): List<ActivityRecord> {
+        val result = mutableListOf<ActivityRecord>()
+        for (pageIndex in 0 until MAX_ACTIVITY_PAGES) {
+            val start = pageIndex * ACTIVITY_PAGE_SIZE
+            val page = withToken { token ->
+                api.fetchActivities(
+                    token = token,
+                    from = range.from,
+                    to = range.to,
+                    start = start,
+                    limit = ACTIVITY_PAGE_SIZE,
+                )
+            }
+            result += page
+            if (page.size < ACTIVITY_PAGE_SIZE) break
+        }
+        return result
+    }
+
+    private suspend fun exchange(apiKey: String): CachedToken {
+        return try {
+            api.exchangeToken(apiKey).toCached()
+        } catch (e: GarminApiException) {
+            if (e.kind == GarminApiException.Kind.InvalidApiKey ||
+                e.kind == GarminApiException.Kind.Unauthorized
+            ) {
+                throw SessionExpiredException(e)
+            }
+            throw e
+        }
+    }
+
+    private fun AccessToken.toCached(): CachedToken = CachedToken(value, expiresAtMillis)
+
+    private companion object {
+        const val TOKEN_REFRESH_MARGIN_MS = 5L * 60L * 1000L
+        const val ACTIVITY_PAGE_SIZE = 100
+        const val MAX_ACTIVITY_PAGES = 5
+
+        fun normalizeApiKey(raw: String): String = raw.filterNot { it.isWhitespace() }
+    }
+}
+
+internal fun splitRange(from: LocalDate, to: LocalDate, maxDays: Int): List<DateRange> {
+    require(maxDays > 0)
+    val result = mutableListOf<DateRange>()
+    var cursor = from
+    while (!cursor.isAfter(to)) {
+        val end = minOf(cursor.plusDays((maxDays - 1).toLong()), to)
+        result += DateRange(cursor, end)
+        cursor = end.plusDays(1)
+    }
+    return result
+}
+
+internal fun mergeRanges(ranges: List<DateRange>, added: DateRange): List<DateRange> {
+    val sorted = (ranges + added).sortedBy { it.from }
+    val merged = mutableListOf<DateRange>()
+    for (range in sorted) {
+        val last = merged.lastOrNull()
+        if (last != null && last.overlapsOrTouches(range)) {
+            merged[merged.lastIndex] = DateRange(last.from, maxOf(last.to, range.to))
+        } else {
+            merged += range
+        }
+    }
+    return merged
+}
+
+private fun <T> List<T>.filterOutRange(
+    from: LocalDate,
+    to: LocalDate,
+    dateOf: (T) -> LocalDate,
+): List<T> = filter { item ->
+    val date = dateOf(item)
+    date.isBefore(from) || date.isAfter(to)
+}
