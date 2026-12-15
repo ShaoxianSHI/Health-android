@@ -18,39 +18,42 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.shaoxianshi.health.core.model.DailyHealth
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
+import io.github.shaoxianshi.health.core.model.HrvRecord
+import io.github.shaoxianshi.health.core.model.SleepRecord
 import io.github.shaoxianshi.health.ui.MetricKind
-import io.github.shaoxianshi.health.ui.components.CardShape
 import io.github.shaoxianshi.health.ui.components.HealthCard
-import io.github.shaoxianshi.health.ui.components.IconBadge
 import io.github.shaoxianshi.health.ui.theme.formatDecimal
 import io.github.shaoxianshi.health.ui.theme.formatInt
 import io.github.shaoxianshi.health.ui.theme.formatLiters
 import io.github.shaoxianshi.health.ui.theme.formatMinutesCompact
 import io.github.shaoxianshi.health.ui.theme.formatMonthDay
+import io.github.shaoxianshi.health.ui.theme.hrvStatusLabel
 import io.github.shaoxianshi.health.ui.theme.stressLabel
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -69,11 +72,11 @@ fun MetricDetailScreen(
     val series = metricSeries(snapshot, today, kind, days = 14)
     val daily = snapshot.dailyOn(today) ?: snapshot.latestDaily()
     val sleep = snapshot.sleepOn(today) ?: snapshot.latestSleep()
+    val hrv = snapshot.hrvOn(today) ?: snapshot.latestHrv()
     val values = series.mapNotNull { it.value }
     val latestPoint = series.lastOrNull { it.value != null }
     val latest = latestPoint?.value
-    val latestDate = latestPoint?.date
-    val subtitle = metricSubtitle(kind, snapshot, today, daily, sleep)
+    val subtitle = metricSubtitle(kind, daily, sleep, hrv)
 
     Column(
         modifier = modifier
@@ -84,27 +87,29 @@ fun MetricDetailScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
+            IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(2.dp))
+            Icon(
+                imageVector = metricIcon(kind),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(7.dp))
             Text(
                 text = metricTitle(kind),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
             )
         }
 
@@ -116,48 +121,29 @@ fun MetricDetailScreen(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(
+            HealthCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = CardShape,
-                color = tint.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, tint.copy(alpha = 0.20f)),
+                contentPadding = PaddingValues(18.dp),
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBadge(icon = metricIcon(kind), tint = tint, size = 40.dp, iconSize = 22.dp)
-                        Spacer(Modifier.width(11.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (latestDate != null) "最近记录 · ${formatMonthDay(latestDate)}" else "暂无记录",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = metricTitle(kind),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = latest?.let { metricValueText(kind, it) } ?: "—",
+                        style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        lineHeight = 42.sp,
+                    )
+                    metricUnit(kind)?.let { unit ->
+                        Spacer(Modifier.width(7.dp))
                         Text(
-                            text = latest?.let { metricValueText(kind, it) } ?: "—",
-                            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 50.sp,
+                            text = unit,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 6.dp),
                         )
-                        metricUnit(kind)?.let { unit ->
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                text = unit,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                        }
                     }
-                    Spacer(Modifier.height(6.dp))
+                }
+                if (subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
@@ -168,18 +154,12 @@ fun MetricDetailScreen(
 
             HealthCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(18.dp),
+                contentPadding = PaddingValues(16.dp),
             ) {
                 Text(
                     text = "最近 14 天",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (kind == MetricKind.Sleep) "每日睡眠评分；没有睡眠记录的一天留空。" else "每日数值；没有记录的一天留空。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(16.dp))
                 TrendBarChart(
@@ -187,7 +167,7 @@ fun MetricDetailScreen(
                     color = tint,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp),
+                        .height(140.dp),
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(
@@ -210,91 +190,67 @@ fun MetricDetailScreen(
             if (values.isNotEmpty()) {
                 HealthCard(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(18.dp),
+                    contentPadding = PaddingValues(vertical = 16.dp, horizontal = 8.dp),
                 ) {
-                    Text(
-                        text = "区间统计",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(14.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        SummaryValue(
-                            label = "最低",
+                        SummaryStat(
+                            icon = Icons.Default.ArrowDownward,
+                            description = "最低",
                             value = values.min(),
                             kind = kind,
+                            tint = tint,
                             modifier = Modifier.weight(1f),
                         )
-                        SummaryValue(
-                            label = "平均",
+                        SummaryStat(
+                            icon = Icons.Default.Remove,
+                            description = "平均",
                             value = values.average(),
                             kind = kind,
+                            tint = tint,
                             modifier = Modifier.weight(1f),
                         )
-                        SummaryValue(
-                            label = "最高",
+                        SummaryStat(
+                            icon = Icons.Default.ArrowUpward,
+                            description = "最高",
                             value = values.max(),
                             kind = kind,
+                            tint = tint,
                             modifier = Modifier.weight(1f),
                         )
                     }
                 }
             }
-
-            HealthCard(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                contentPadding = PaddingValues(16.dp),
-            ) {
-                Row(verticalAlignment = Alignment.Top) {
-                    IconBadge(
-                        icon = Icons.Default.Info,
-                        tint = tint,
-                        size = 32.dp,
-                        iconSize = 17.dp,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = metricExplainer(kind),
-                        style = MaterialTheme.typography.bodySmall,
-                        lineHeight = 19.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            Text(
-                text = "数据来自 Garmin Connect · 只读同步 · 不构成医疗建议",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 24.dp),
-                textAlign = TextAlign.Center,
-            )
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
 
 @Composable
-private fun SummaryValue(
-    label: String,
+private fun SummaryStat(
+    icon: ImageVector,
+    description: String,
     value: Double,
     kind: MetricKind,
+    tint: Color,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val spoken = "$description ${metricValueText(kind, value)} ${metricUnit(kind).orEmpty()}"
+    Column(
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = metricValueText(kind, value),
                 style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
             metricUnit(kind)?.let { unit ->
@@ -317,20 +273,20 @@ private fun TrendBarChart(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val emptyColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+    val emptyColor = MaterialTheme.colorScheme.outlineVariant
+    val emptyText = MaterialTheme.colorScheme.onSurfaceVariant
     val values = points.mapNotNull { it.value }
     if (values.isEmpty()) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "最近 14 天还没有这项数据",
+                text = "暂无数据",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = emptyText,
             )
         }
         return
@@ -341,6 +297,7 @@ private fun TrendBarChart(
         val slot = size.width / count
         val barWidth = (slot * 0.52f).coerceAtLeast(4f)
         val baseY = size.height - 2.dp.toPx()
+        val lastIndex = points.indexOfLast { it.value != null }
         points.forEachIndexed { index, point ->
             val centerX = slot * index + slot / 2f
             val value = point.value
@@ -353,9 +310,8 @@ private fun TrendBarChart(
             } else {
                 val fraction = (value / maxValue).toFloat().coerceIn(0f, 1f)
                 val barHeight = (size.height * fraction).coerceAtLeast(6.dp.toPx())
-                val isLast = index == points.indexOfLast { it.value != null }
                 drawRoundRect(
-                    color = if (isLast) color else color.copy(alpha = 0.55f),
+                    color = if (index == lastIndex) color else color.copy(alpha = 0.45f),
                     topLeft = Offset(centerX - barWidth / 2f, baseY - barHeight),
                     size = Size(barWidth, barHeight),
                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
@@ -386,6 +342,7 @@ private fun metricSeries(
                 MetricKind.Hydration -> daily?.hydrationMl?.toDouble()
                 MetricKind.Intensity -> daily?.intensityMinutesRaw?.toDouble()
                 MetricKind.SpO2 -> daily?.spo2Average
+                MetricKind.Hrv -> snapshot.hrvOn(date)?.lastNightAvg?.toDouble()
                 MetricKind.Sleep -> null
             }
         }
@@ -403,45 +360,59 @@ private fun metricUnit(kind: MetricKind): String? = when (kind) {
     MetricKind.Hydration -> "ml"
     MetricKind.Intensity -> "分钟"
     MetricKind.SpO2 -> "%"
+    MetricKind.Hrv -> "ms"
 }
 
 private fun metricValueText(kind: MetricKind, value: Double): String = when (kind) {
     MetricKind.Steps, MetricKind.Hydration, MetricKind.Sleep, MetricKind.Intensity ->
         formatInt(value.roundToInt())
     MetricKind.RestingHeartRate, MetricKind.Stress, MetricKind.BodyBattery,
-    MetricKind.Respiration, MetricKind.SpO2 -> formatDecimal(value, 0)
+    MetricKind.Respiration, MetricKind.SpO2, MetricKind.Hrv -> formatDecimal(value, 0)
 }
 
 private fun metricSubtitle(
     kind: MetricKind,
-    snapshot: HealthSnapshot,
-    today: LocalDate,
-    daily: io.github.shaoxianshi.health.core.model.DailyHealth?,
-    sleep: io.github.shaoxianshi.health.core.model.SleepRecord?,
+    daily: DailyHealth?,
+    sleep: SleepRecord?,
+    hrv: HrvRecord?,
 ): String = when (kind) {
-    MetricKind.Steps -> daily?.stepGoal?.let { "目标 ${formatInt(it)} 步" } ?: "今日步数"
-    MetricKind.Sleep -> sleep?.totalMinutes?.let { "睡眠时长 ${formatMinutesCompact(it)}" } ?: "暂无睡眠记录"
+    MetricKind.Steps -> daily?.stepGoal?.let { "目标 ${formatInt(it)} 步" }.orEmpty()
+    MetricKind.Sleep -> sleep?.totalMinutes?.let { "睡眠时长 ${formatMinutesCompact(it)}" }.orEmpty()
     MetricKind.RestingHeartRate -> if (daily?.restingHeartRate != null) {
-        "当日范围 ${daily.minHeartRate ?: "—"}–${daily.maxHeartRate ?: "—"} bpm"
+        "范围 ${daily.minHeartRate ?: "—"}–${daily.maxHeartRate ?: "—"} bpm"
     } else {
-        "暂无静息心率记录"
+        ""
     }
     MetricKind.Stress -> if (daily?.stressAverage != null) {
         "${stressLabel(daily.stressAverage)} · 最高 ${daily.stressMax ?: "—"}"
     } else {
-        "暂无压力记录"
+        ""
     }
     MetricKind.BodyBattery -> if (daily?.bodyBattery?.latest != null) {
         "最高 ${daily.bodyBattery.max ?: "—"} · 最低 ${daily.bodyBattery.min ?: "—"}"
     } else {
-        "暂无身体电量记录"
+        ""
     }
     MetricKind.Respiration -> if (daily?.respirationAverage != null) {
         "范围 ${formatDecimal(daily.respirationMin, 0)}–${formatDecimal(daily.respirationMax, 0)} 次/分"
     } else {
-        "暂无呼吸记录"
+        ""
     }
-    MetricKind.Hydration -> daily?.hydrationGoalMl?.let { "目标 ${formatLiters(it)}" } ?: "尚未设置饮水目标"
-    MetricKind.Intensity -> "中等 ${daily?.moderateIntensityMinutes ?: 0} 分钟 · 高强度 ${daily?.vigorousIntensityMinutes ?: 0} 分钟"
-    MetricKind.SpO2 -> daily?.spo2Lowest?.let { "最低 ${formatDecimal(it, 0)}%" } ?: "暂无血氧记录"
+    MetricKind.Hydration -> daily?.hydrationGoalMl?.let { "目标 ${formatLiters(it)}" }.orEmpty()
+    MetricKind.Intensity -> if (daily != null) {
+        "中等 ${daily.moderateIntensityMinutes ?: 0} · 高强度 ${daily.vigorousIntensityMinutes ?: 0} 分钟"
+    } else {
+        ""
+    }
+    MetricKind.SpO2 -> daily?.spo2Lowest?.let { "最低 ${formatDecimal(it, 0)}%" }.orEmpty()
+    MetricKind.Hrv -> if (hrv != null) {
+        buildList {
+            hrv.status?.let { add(hrvStatusLabel(it)) }
+            if (hrv.baselineBalancedLow != null && hrv.baselineBalancedHigh != null) {
+                add("基线 ${hrv.baselineBalancedLow}–${hrv.baselineBalancedHigh} ms")
+            }
+        }.joinToString(" · ")
+    } else {
+        ""
+    }
 }

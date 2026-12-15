@@ -26,7 +26,7 @@ enum class AppStage { Loading, Onboarding, Ready, FatalError }
 
 enum class MainTab { Health, Sports, Calendar }
 
-enum class MetricKind { Steps, Sleep, RestingHeartRate, Stress, BodyBattery, Respiration, Hydration, Intensity, SpO2 }
+enum class MetricKind { Steps, Sleep, RestingHeartRate, Stress, BodyBattery, Respiration, Hydration, Intensity, SpO2, Hrv }
 
 data class HealthUiState(
     val stage: AppStage = AppStage.Loading,

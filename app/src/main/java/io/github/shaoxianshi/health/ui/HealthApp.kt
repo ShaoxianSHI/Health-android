@@ -17,12 +17,15 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -116,7 +119,6 @@ private fun ReadyContent(state: HealthUiState, viewModel: HealthViewModel) {
     val today = LocalDate.now(snapshot.profile?.zoneId ?: ZoneId.systemDefault())
     val selectedTab = state.selectedTab
     val maskedKey = remember(state.showSettings, snapshot.syncedAtMillis) { viewModel.maskedApiKey() }
-    val tokenExpiry = remember(state.showSettings, snapshot.syncedAtMillis) { viewModel.tokenExpiresAtMillis() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         when (selectedTab) {
@@ -171,9 +173,7 @@ private fun ReadyContent(state: HealthUiState, viewModel: HealthViewModel) {
             state.showSettings -> {
                 BackHandler { viewModel.closeSettings() }
                 SettingsScreen(
-                    snapshot = snapshot,
                     maskedKey = maskedKey,
-                    tokenExpiresAtMillis = tokenExpiry,
                     isSyncing = state.isSyncing,
                     syncError = state.syncError,
                     onClose = viewModel::closeSettings,
@@ -236,7 +236,7 @@ private fun FatalErrorScreen(
         Text(
             text = "无法加载健康数据",
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -251,19 +251,23 @@ private fun FatalErrorScreen(
             onClick = onRetry,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(17.dp),
+                .height(50.dp),
+            shape = MaterialTheme.shapes.medium,
         ) {
-            Text("重试同步", fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(7.dp))
+            Text("重试同步", fontWeight = FontWeight.Medium)
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(
             onClick = onReplaceKey,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(17.dp),
+                .height(50.dp),
+            shape = MaterialTheme.shapes.medium,
         ) {
+            Icon(Icons.Default.VpnKey, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(7.dp))
             Text("更换 API Key")
         }
     }

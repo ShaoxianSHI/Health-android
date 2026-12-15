@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -112,12 +114,16 @@ fun IconBadge(
 @Composable
 fun PageHeader(
     title: String,
-    subtitle: String,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    isSyncing: Boolean = false,
+    hasSyncError: Boolean = false,
+    onRetrySync: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     // Things 3 风格：标题直接落在分组灰底上，工具图标用蓝色线条，不加卡片底。
+    // 同步状态用图标表达：同步中转圈，失败显示断云图标，点按重试。
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -131,7 +137,7 @@ fun PageHeader(
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            if (subtitle.isNotBlank()) {
+            if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(1.dp))
                 Text(
                     text = subtitle,
@@ -143,6 +149,24 @@ fun PageHeader(
             }
         }
         trailing?.invoke()
+        if (isSyncing) {
+            Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else if (hasSyncError && onRetrySync != null) {
+            IconButton(onClick = onRetrySync, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    imageVector = Icons.Default.CloudOff,
+                    contentDescription = "同步失败，点按重试",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+        }
         IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
             Icon(
                 imageVector = Icons.Default.Settings,
@@ -180,19 +204,33 @@ fun Pill(
     containerColor: Color,
     contentColor: Color,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(7.dp),
         color = containerColor,
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = contentColor,
+        Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = contentColor,
+            )
+        }
     }
 }
 
@@ -204,31 +242,34 @@ fun SyncErrorBanner(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.errorContainer,
     ) {
         Row(
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = Icons.Default.ErrorOutline,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 10.dp),
             )
-            TextButton(onClick = onRetry) {
-                Text(
-                    text = "重试",
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    fontWeight = FontWeight.SemiBold,
+            IconButton(onClick = onRetry, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "重试",
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }
@@ -241,7 +282,7 @@ fun Sparkline(
     values: List<Double?>,
     color: Color,
     modifier: Modifier = Modifier,
-    strokeWidth: Dp = 2.5.dp,
+    strokeWidth: Dp = 2.2.dp,
 ) {
     val points = values.filterNotNull()
     val description = if (points.isEmpty()) "暂无趋势数据" else "趋势图"
@@ -343,13 +384,12 @@ fun LinearProgressBar(
     progress: Float,
     color: Color,
     modifier: Modifier = Modifier,
-    height: Dp = 8.dp,
+    height: Dp = 6.dp,
     trackColor: Color = color.copy(alpha = 0.16f),
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
-            .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(50))
             .background(trackColor),
@@ -410,22 +450,16 @@ fun StatBlock(
 }
 
 @Composable
-fun LoadingScreen(message: String = "正在同步 Garmin 数据…") {
+fun LoadingScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
+            .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(strokeWidth = 3.dp)
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        CircularProgressIndicator(
+            strokeWidth = 3.dp,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }

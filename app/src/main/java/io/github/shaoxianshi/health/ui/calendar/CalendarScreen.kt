@@ -19,10 +19,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.EventBusy
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -30,7 +35,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,15 +45,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.core.model.DailyHealth
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
 import io.github.shaoxianshi.health.core.model.HrvRecord
 import io.github.shaoxianshi.health.core.model.SleepRecord
 import io.github.shaoxianshi.health.ui.components.HealthCard
-import io.github.shaoxianshi.health.ui.components.IconBadge
-import io.github.shaoxianshi.health.ui.components.LinearProgressBar
 import io.github.shaoxianshi.health.ui.components.PageHeader
 import io.github.shaoxianshi.health.ui.components.Pill
 import io.github.shaoxianshi.health.ui.components.SectionHeader
@@ -67,13 +68,10 @@ import io.github.shaoxianshi.health.ui.theme.formatInt
 import io.github.shaoxianshi.health.ui.theme.formatMinutes
 import io.github.shaoxianshi.health.ui.theme.formatMinutesCompact
 import io.github.shaoxianshi.health.ui.theme.formatMonthTitle
-import io.github.shaoxianshi.health.ui.theme.formatSyncTime
 import io.github.shaoxianshi.health.ui.theme.hrvStatusLabel
-import io.github.shaoxianshi.health.ui.theme.sleepScoreLabel
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.ceil
@@ -101,7 +99,6 @@ fun CalendarScreen(
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val zone = snapshot.profile?.zoneId ?: ZoneId.systemDefault()
     val imperial = snapshot.profile?.usesImperialUnits ?: false
     val selected = selectedDate.takeIf { YearMonth.from(it) == visibleMonth } ?: today
     val daily = snapshot.dailyOn(selected)
@@ -118,16 +115,16 @@ fun CalendarScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 124.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 136.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "header") {
                 PageHeader(
                     title = "日历",
-                    subtitle = "${formatMonthTitle(visibleMonth)} · ${
-                        if (isSyncing) "正在同步…" else "更新于 ${formatSyncTime(snapshot.syncedAtMillis, zone)}"
-                    }",
                     onOpenSettings = onOpenSettings,
+                    isSyncing = isSyncing,
+                    hasSyncError = syncError != null,
+                    onRetrySync = onRetry,
                 )
             }
             if (syncError != null) {
@@ -136,7 +133,7 @@ fun CalendarScreen(
                 }
             }
             item(key = "month") {
-                MonthCard(
+                MonthGrid(
                     snapshot = snapshot,
                     today = today,
                     visibleMonth = visibleMonth,
@@ -147,29 +144,28 @@ fun CalendarScreen(
                 )
             }
             item(key = "selected_header") {
-                SelectedDayHeader(
-                    date = selected,
-                    today = today,
-                    hrv = hrv,
-                )
+                SelectedDayHeader(date = selected, hrv = hrv)
             }
             when {
                 !covered && !hasAny && isSyncing -> {
-                    item(key = "loading_month") {
-                        LoadingMonthCard()
-                    }
+                    item(key = "loading_month") { LoadingMonthCard() }
                 }
                 !hasAny -> {
                     item(key = "empty_day") {
                         EmptyDayCard(
-                            isToday = selected == today,
-                            covered = covered,
+                            title = when {
+                                selected == today -> "今日暂无数据"
+                                !covered -> "尚未同步"
+                                else -> "当日无记录"
+                            },
                         )
                     }
                 }
                 else -> {
-                    item(key = "day_stats") {
-                        DayStatsCard(daily = daily, sleep = sleep)
+                    if (daily != null || sleep != null) {
+                        item(key = "day_stats") {
+                            DayStatsCard(daily = daily, sleep = sleep)
+                        }
                     }
                     if (sleep != null) {
                         item(key = "day_sleep") {
@@ -181,13 +177,6 @@ fun CalendarScreen(
                             SectionHeader(
                                 title = "当天运动",
                                 modifier = Modifier.padding(top = 2.dp),
-                                trailing = {
-                                    Text(
-                                        text = "${activities.size} 次",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
                             )
                         }
                         activities.forEach { activity ->
@@ -202,23 +191,12 @@ fun CalendarScreen(
                     }
                 }
             }
-            item(key = "footer") {
-                Text(
-                    text = "按月查看每日健康与运动 · 点选日期查看当天记录",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    textAlign = TextAlign.Center,
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun MonthCard(
+private fun MonthGrid(
     snapshot: HealthSnapshot,
     today: LocalDate,
     visibleMonth: YearMonth,
@@ -237,22 +215,22 @@ private fun MonthCard(
     val rowCount = ceil((leadingBlanks + dayCount) / 7.0).toInt()
     val currentMonth = YearMonth.from(today)
 
-    HealthCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(onClick = { onShowMonth(visibleMonth.minusMonths(1)) }) {
                 Icon(
                     imageVector = Icons.Default.ChevronLeft,
                     contentDescription = "上个月",
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
             Text(
                 text = formatMonthTitle(visibleMonth),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
             )
@@ -264,25 +242,25 @@ private fun MonthCard(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = "下个月",
                     tint = if (visibleMonth.isBefore(currentMonth)) {
-                        MaterialTheme.colorScheme.onSurface
+                        MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                     },
                 )
             }
-            TextButton(
-                onClick = onGoToToday,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = "今天",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+            IconButton(onClick = onGoToToday) {
+                Icon(
+                    imageVector = Icons.Default.Today,
+                    contentDescription = "回到今天",
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
         }
         Spacer(Modifier.height(4.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             weekdays.forEach { day ->
                 Text(
                     text = day.getDisplayName(TextStyle.SHORT, Locale.SIMPLIFIED_CHINESE).takeLast(1),
@@ -294,9 +272,12 @@ private fun MonthCard(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (row in 0 until rowCount) {
-                Row(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     for (column in 0..6) {
                         val cellIndex = row * 7 + column
                         val dayNumber = cellIndex - leadingBlanks + 1
@@ -327,39 +308,33 @@ private fun MonthCard(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LegendDot(color = MetricColors.steps, label = "运动")
-            Spacer(Modifier.width(14.dp))
-            LegendDot(color = MetricColors.sleep, label = "睡眠")
-            Spacer(Modifier.width(14.dp))
-            LegendDot(color = MetricColors.bodyBattery, label = "身体电量")
+            MonthLegendIcon(Icons.AutoMirrored.Filled.DirectionsWalk, MetricColors.steps, "有运动")
+            Spacer(Modifier.width(18.dp))
+            MonthLegendIcon(Icons.Default.Bedtime, MetricColors.sleep, "有睡眠")
+            Spacer(Modifier.width(18.dp))
+            MonthLegendIcon(Icons.Default.BatteryChargingFull, MetricColors.bodyBattery, "有身体电量")
         }
     }
 }
 
 @Composable
-private fun LegendDot(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(color),
-        )
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+private fun MonthLegendIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    description: String,
+) {
+    Icon(
+        imageVector = icon,
+        contentDescription = description,
+        tint = tint,
+        modifier = Modifier.size(15.dp),
+    )
 }
 
 @Composable
@@ -373,20 +348,14 @@ private fun DayCell(
 ) {
     val isFuture = date.isAfter(today)
     val isToday = date == today
-    val shape = RoundedCornerShape(16.dp)
-    val border = if (isToday && !selected) {
-        BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        null
-    }
+    val shape = RoundedCornerShape(10.dp)
+    val border = if (isToday && !selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
     Surface(
         onClick = onClick,
         enabled = !isFuture,
-        modifier = modifier
-            .height(52.dp)
-            .padding(horizontal = 2.dp),
+        modifier = modifier.height(50.dp),
         shape = shape,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
         border = border,
     ) {
         Column(
@@ -396,10 +365,12 @@ private fun DayCell(
         ) {
             Text(
                 text = date.dayOfMonth.toString(),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = if (selected || isToday) FontWeight.Bold else FontWeight.Medium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = if (selected || isToday) FontWeight.Bold else FontWeight.Medium,
+                ),
                 color = when {
-                    selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                    selected -> Color.White
                     isFuture -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
                     isToday -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.onSurface
@@ -416,7 +387,7 @@ private fun DayCell(
                         modifier = Modifier
                             .size(4.5.dp)
                             .clip(CircleShape)
-                            .background(color),
+                            .background(if (selected) Color.White.copy(alpha = 0.9f) else color),
                     )
                 }
             }
@@ -427,7 +398,6 @@ private fun DayCell(
 @Composable
 private fun SelectedDayHeader(
     date: LocalDate,
-    today: LocalDate,
     hrv: HrvRecord?,
 ) {
     Row(
@@ -436,32 +406,18 @@ private fun SelectedDayHeader(
             .padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = formatDateWithWeekday(date),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = when (date) {
-                    today -> "今天"
-                    today.minusDays(1) -> "昨天"
-                    else -> "${date.year} 年"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = formatDateWithWeekday(date),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
         if (hrv?.status != null) {
-            val label = hrvStatusLabel(hrv.status)
-            val tint = when (hrv.status.uppercase()) {
-                "BALANCED" -> MetricColors.bodyBattery
-                "UNBALANCED" -> MetricColors.intensity
-                else -> MetricColors.heart
-            }
+            val tint = MetricColors.hrv
             Pill(
-                text = "HRV $label",
-                containerColor = tint.copy(alpha = 0.15f),
+                text = hrvStatusLabel(hrv.status),
+                icon = Icons.Default.Timeline,
+                containerColor = tint.copy(alpha = 0.14f),
                 contentColor = tint,
             )
         }
@@ -472,16 +428,21 @@ private fun SelectedDayHeader(
 private fun LoadingMonthCard() {
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(24.dp),
+        contentPadding = PaddingValues(22.dp),
     ) {
-        Column(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 3.dp)
-            Spacer(Modifier.height(12.dp))
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(10.dp))
             Text(
-                text = "正在加载这个月的数据…",
+                text = "正在加载",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -490,35 +451,25 @@ private fun LoadingMonthCard() {
 }
 
 @Composable
-private fun EmptyDayCard(isToday: Boolean, covered: Boolean) {
+private fun EmptyDayCard(title: String) {
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(24.dp),
+        contentPadding = PaddingValues(vertical = 28.dp, horizontal = 16.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            IconBadge(
-                icon = Icons.Default.EventBusy,
+            Icon(
+                imageVector = Icons.Default.EventBusy,
+                contentDescription = null,
                 tint = MetricColors.neutral,
-                size = 48.dp,
-                iconSize = 24.dp,
+                modifier = Modifier.size(36.dp),
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
-                text = "这一天还没有健康数据",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = when {
-                    isToday -> "今天的数据可能还没同步，下拉刷新试试。"
-                    !covered -> "这个月的数据尚未同步，请检查网络后重试。"
-                    else -> "可能是没有佩戴设备，或者当天没有记录。"
-                },
-                style = MaterialTheme.typography.bodySmall,
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
@@ -530,60 +481,55 @@ private fun EmptyDayCard(isToday: Boolean, covered: Boolean) {
 private fun DayStatsCard(daily: DailyHealth?, sleep: SleepRecord?) {
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(vertical = 16.dp, horizontal = 8.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
-            CalendarStat(
-                label = "步数",
+            DayIconStat(
+                icon = Icons.AutoMirrored.Filled.DirectionsWalk,
+                tint = MetricColors.steps,
                 value = formatInt(daily?.steps),
                 unit = if (daily?.steps != null) "步" else null,
                 modifier = Modifier.weight(1f),
             )
-            CalendarStat(
-                label = "睡眠",
+            DayIconStat(
+                icon = Icons.Default.Bedtime,
+                tint = MetricColors.sleep,
                 value = sleep?.totalMinutes?.let { formatMinutesCompact(it) } ?: "—",
                 unit = null,
                 modifier = Modifier.weight(1.15f),
             )
-            CalendarStat(
-                label = "身体电量",
+            DayIconStat(
+                icon = Icons.Default.BatteryChargingFull,
+                tint = MetricColors.bodyBattery,
                 value = daily?.bodyBattery?.latest?.toString() ?: "—",
                 unit = if (daily?.bodyBattery?.latest != null) "/100" else null,
                 modifier = Modifier.weight(1f),
-            )
-        }
-        val goal = daily?.stepGoal
-        val steps = daily?.steps
-        if (steps != null && goal != null && goal > 0) {
-            Spacer(Modifier.height(14.dp))
-            LinearProgressBar(
-                progress = steps.toFloat() / goal,
-                color = MetricColors.steps,
-                height = 4.dp,
             )
         }
     }
 }
 
 @Composable
-private fun CalendarStat(
-    label: String,
+private fun DayIconStat(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
     value: String,
     unit: String?,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
             if (unit != null) {
@@ -604,31 +550,32 @@ private fun CalendarStat(
 private fun DaySleepCard(sleep: SleepRecord) {
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(
-                icon = Icons.Default.Bedtime,
+            Icon(
+                imageVector = Icons.Default.Bedtime,
+                contentDescription = null,
                 tint = MetricColors.sleep,
-                size = 34.dp,
-                iconSize = 19.dp,
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(9.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = "睡眠",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             if (sleep.score != null) {
                 Pill(
-                    text = "评分 ${sleep.score} · ${sleepScoreLabel(sleep.score, sleep.scoreQualifier)}",
-                    containerColor = MetricColors.sleep.copy(alpha = 0.15f),
+                    text = sleep.score.toString(),
+                    icon = Icons.Default.Star,
+                    containerColor = MetricColors.sleep.copy(alpha = 0.14f),
                     contentColor = MetricColors.sleep,
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Bottom,
@@ -636,19 +583,19 @@ private fun DaySleepCard(sleep: SleepRecord) {
         ) {
             Text(
                 text = formatMinutes(sleep.totalMinutes),
-                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurface,
             )
             if (sleep.start != null && sleep.end != null) {
                 Text(
                     text = "${formatTime(sleep.start)} – ${formatTime(sleep.end)}",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp),
+                    modifier = Modifier.padding(bottom = 3.dp),
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         SleepStageSegments(sleep)
         Spacer(Modifier.height(12.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -675,9 +622,9 @@ private fun SleepStageSegments(sleep: SleepRecord) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(10.dp)
+            .height(8.dp)
             .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+            .background(MaterialTheme.colorScheme.outlineVariant),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         segments.forEach { (fraction, color) ->
@@ -717,7 +664,7 @@ private fun StageLegend(
         Text(
             text = minutes?.let { formatMinutesCompact(it) } ?: "—",
             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -734,31 +681,26 @@ private fun CalendarActivityRow(
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(
-                icon = activityIcon(activity.typeKey),
+            Icon(
+                imageVector = activityIcon(activity.typeKey),
+                contentDescription = typeLabel,
                 tint = tint,
-                size = 40.dp,
-                iconSize = 22.dp,
+                modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (title == typeLabel) {
-                        formatClock(activity.start)
-                    } else {
-                        "${formatClock(activity.start)} · $typeLabel"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
+                    text = formatClock(activity.start),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
@@ -771,7 +713,7 @@ private fun CalendarActivityRow(
                         activity.calories?.let { "${formatDecimal(it, 0)} 千卡" } ?: "—"
                     },
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
                 Text(
@@ -780,11 +722,11 @@ private fun CalendarActivityRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(2.dp))
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 modifier = Modifier.size(18.dp),
             )
         }

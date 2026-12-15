@@ -1,8 +1,8 @@
 package io.github.shaoxianshi.health.ui.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,28 +16,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,26 +42,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import io.github.shaoxianshi.health.core.model.HealthSnapshot
 import io.github.shaoxianshi.health.ui.components.HealthCard
-import io.github.shaoxianshi.health.ui.components.IconBadge
 import io.github.shaoxianshi.health.ui.components.Pill
 import io.github.shaoxianshi.health.ui.components.SyncErrorBanner
-import io.github.shaoxianshi.health.ui.theme.MetricColors
-import io.github.shaoxianshi.health.ui.theme.formatDateTime
-import io.github.shaoxianshi.health.ui.theme.formatMonthDay
-import java.time.ZoneId
 
 @Composable
 fun SettingsScreen(
-    snapshot: HealthSnapshot?,
     maskedKey: String,
-    tokenExpiresAtMillis: Long?,
     isSyncing: Boolean,
     syncError: String?,
     onClose: () -> Unit,
@@ -77,18 +62,6 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     var showDisconnectDialog by rememberSaveable { mutableStateOf(false) }
-    val zone = snapshot?.profile?.zoneId ?: ZoneId.systemDefault()
-    val now = System.currentTimeMillis()
-    val tokenValidText = when {
-        tokenExpiresAtMillis == null -> "—"
-        tokenExpiresAtMillis <= now -> "即将自动续期"
-        else -> "有效至 ${formatDateTime(tokenExpiresAtMillis, zone)}"
-    }
-    val rangeText = if (snapshot?.loadedFrom != null && snapshot.loadedTo != null) {
-        "${formatMonthDay(snapshot.loadedFrom)} – ${formatMonthDay(snapshot.loadedTo)}"
-    } else {
-        "尚未同步"
-    }
 
     Column(
         modifier = modifier
@@ -99,27 +72,22 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
-            ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "关闭设置",
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
+            IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "关闭设置",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = "设置",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
             )
         }
 
@@ -137,26 +105,28 @@ fun SettingsScreen(
 
             HealthCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(18.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(
-                        icon = Icons.Default.Key,
+                    Icon(
+                        imageVector = Icons.Default.Key,
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        size = 40.dp,
-                        iconSize = 21.dp,
+                        modifier = Modifier.size(22.dp),
                     )
-                    Spacer(Modifier.width(11.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Garmin 连接",
+                            text = "Garmin",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Garmin Connect Personal API",
+                            text = maskedKey.ifBlank { "—" },
                             style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                     Pill(
@@ -173,160 +143,109 @@ fun SettingsScreen(
                         },
                     )
                 }
-                Spacer(Modifier.height(16.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                Spacer(Modifier.height(14.dp))
-                InfoRow(label = "API Key", value = maskedKey.ifBlank { "—" }, monospace = true)
-                Spacer(Modifier.height(10.dp))
-                InfoRow(label = "访问令牌", value = tokenValidText)
-                Spacer(Modifier.height(10.dp))
-                InfoRow(
-                    label = "已缓存范围",
-                    value = rangeText,
-                )
-                Spacer(Modifier.height(10.dp))
-                InfoRow(
-                    label = "缓存内容",
-                    value = "${snapshot?.daily?.size ?: 0} 天汇总 · ${snapshot?.activities?.size ?: 0} 次运动",
-                )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(4.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Button(
-                        onClick = onSyncNow,
-                        enabled = !isSyncing,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp),
-                        shape = RoundedCornerShape(15.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                    ) {
+                    IconButton(onClick = onSyncNow, enabled = !isSyncing) {
                         if (isSyncing) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
+                                color = MaterialTheme.colorScheme.primary,
                             )
-                            Spacer(Modifier.width(7.dp))
-                            Text("同步中…", maxLines = 1)
                         } else {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("立即同步", maxLines = 1)
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "立即同步",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(21.dp),
+                            )
                         }
                     }
-                    OutlinedButton(
-                        onClick = onReplaceKey,
-                        enabled = !isSyncing,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp),
-                        shape = RoundedCornerShape(15.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                    ) {
-                        Text("更换 API Key", maxLines = 1)
+                    IconButton(onClick = onReplaceKey, enabled = !isSyncing) {
+                        Icon(
+                            imageVector = Icons.Default.VpnKey,
+                            contentDescription = "更换 API 密钥",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    IconButton(onClick = { showDisconnectDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.LinkOff,
+                            contentDescription = "断开 Garmin 连接",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(21.dp),
+                        )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                TextButton(
-                    onClick = { showDisconnectDialog = true },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                ) {
-                    Text("断开 Garmin 连接", fontWeight = FontWeight.Medium)
-                }
             }
 
             HealthCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(18.dp),
-            ) {
-                Text(
-                    text = "数据与隐私",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(14.dp))
-                PrivacyRow(
-                    icon = Icons.Default.Shield,
-                    tint = MetricColors.bodyBattery,
-                    title = "凭据只保存在本机",
-                    text = "API Key 与访问令牌使用 Android Keystore（AES-GCM）加密，应用不参与系统备份。",
-                )
-                Spacer(Modifier.height(14.dp))
-                PrivacyRow(
-                    icon = Icons.Default.CloudOff,
-                    tint = MetricColors.hydration,
-                    title = "只读、直连 Garmin",
-                    text = "请求直接发往 personal.connectapi.garmin.com，不经过自建服务器，也不会修改 Garmin 中的数据。",
-                )
-                Spacer(Modifier.height(14.dp))
-                PrivacyRow(
-                    icon = Icons.Default.Info,
-                    tint = MetricColors.stress,
-                    title = "v0.1 同步范围",
-                    text = "每日汇总、睡眠、HRV 与运动列表；不下载原始 FIT 文件，也不读取定位轨迹。",
-                )
-            }
-
-            HealthCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentPadding = PaddingValues(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primary,
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(9.dp)),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Default.MonitorHeart,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .padding(9.dp)
-                                .size(24.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "健康",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "版本 0.1.0 · 初版",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "0.1.0",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "第三方 Garmin 数据展示应用，与 Garmin 没有关联，也不是医疗器械；展示内容不构成医疗建议。",
-                    style = MaterialTheme.typography.bodySmall,
-                    lineHeight = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "与 Garmin 无关联，不构成医疗建议。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
         }
     }
 
     if (showDisconnectDialog) {
         AlertDialog(
             onDismissRequest = { showDisconnectDialog = false },
+            shape = MaterialTheme.shapes.large,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             title = { Text("断开 Garmin 连接？") },
-            text = {
-                Text(
-                    "本机的 API Key、访问令牌和已缓存健康数据都会被删除，需要重新粘贴 Key 才能再次同步。Garmin Connect 中的数据不会受影响。",
-                )
-            },
+            text = { Text("将清除本机 API Key、访问令牌和缓存数据。") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -344,55 +263,5 @@ fun SettingsScreen(
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String, monospace: Boolean = false) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(82.dp),
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-            fontFamily = if (monospace) FontFamily.Monospace else null,
-            fontWeight = if (monospace) FontWeight.Medium else FontWeight.Normal,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun PrivacyRow(
-    icon: ImageVector,
-    tint: androidx.compose.ui.graphics.Color,
-    title: String,
-    text: String,
-) {
-    Row(verticalAlignment = Alignment.Top) {
-        IconBadge(icon = icon, tint = tint, size = 34.dp, iconSize = 18.dp)
-        Spacer(Modifier.width(11.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                lineHeight = 18.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }

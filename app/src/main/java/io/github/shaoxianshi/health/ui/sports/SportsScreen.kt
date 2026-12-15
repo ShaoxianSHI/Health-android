@@ -17,8 +17,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,17 +39,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
 import io.github.shaoxianshi.health.ui.components.HealthCard
-import io.github.shaoxianshi.health.ui.components.IconBadge
 import io.github.shaoxianshi.health.ui.components.PageHeader
-import io.github.shaoxianshi.health.ui.components.Pill
-import io.github.shaoxianshi.health.ui.components.SectionHeader
 import io.github.shaoxianshi.health.ui.components.SyncErrorBanner
 import io.github.shaoxianshi.health.ui.theme.MetricColors
 import io.github.shaoxianshi.health.ui.theme.SportGroup
@@ -55,12 +58,9 @@ import io.github.shaoxianshi.health.ui.theme.formatClockDuration
 import io.github.shaoxianshi.health.ui.theme.formatDateWithWeekday
 import io.github.shaoxianshi.health.ui.theme.formatDecimal
 import io.github.shaoxianshi.health.ui.theme.formatInt
-import io.github.shaoxianshi.health.ui.theme.formatSyncTime
 import io.github.shaoxianshi.health.ui.theme.sportGroup
 import io.github.shaoxianshi.health.ui.theme.sportGroupLabel
-import io.github.shaoxianshi.health.ui.theme.trainingEffectLabel
 import java.time.LocalDate
-import java.time.ZoneId
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,7 +76,6 @@ fun SportsScreen(
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val zone = snapshot.profile?.zoneId ?: ZoneId.systemDefault()
     val imperial = snapshot.profile?.usesImperialUnits ?: false
     var filterName by rememberSaveable { mutableStateOf(SportGroup.All.name) }
     val selectedGroup = runCatching { SportGroup.valueOf(filterName) }.getOrDefault(SportGroup.All)
@@ -95,14 +94,16 @@ fun SportsScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 124.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 136.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "header") {
                 PageHeader(
                     title = "运动",
-                    subtitle = "共 ${allActivities.size} 次运动 · 更新于 ${formatSyncTime(snapshot.syncedAtMillis, zone)}",
                     onOpenSettings = onOpenSettings,
+                    isSyncing = isSyncing,
+                    hasSyncError = syncError != null,
+                    onRetrySync = onRetry,
                 )
             }
             if (syncError != null) {
@@ -111,11 +112,7 @@ fun SportsScreen(
                 }
             }
             item(key = "summary") {
-                SportsSummaryCard(
-                    activities = filtered,
-                    selectedGroup = selectedGroup,
-                    imperial = imperial,
-                )
+                SportsSummaryCard(activities = filtered, imperial = imperial)
             }
             item(key = "filters") {
                 Row(
@@ -134,18 +131,10 @@ fun SportsScreen(
                 }
             }
 
-            if (allActivities.isEmpty()) {
-                item(key = "empty_all") {
+            if (allActivities.isEmpty() || filtered.isEmpty()) {
+                item(key = "empty") {
                     EmptySportsCard(
-                        title = "还没有运动记录",
-                        message = "佩戴佳明设备完成一次运动并同步后，会出现在这里。",
-                    )
-                }
-            } else if (filtered.isEmpty()) {
-                item(key = "empty_filter") {
-                    EmptySportsCard(
-                        title = "这个分类下还没有记录",
-                        message = "换一个分类看看，或者同步更早的日期范围。",
+                        title = if (allActivities.isEmpty()) "还没有运动记录" else "这个分类下还没有记录",
                     )
                 }
             } else {
@@ -164,18 +153,6 @@ fun SportsScreen(
                     }
                 }
             }
-
-            item(key = "footer") {
-                Text(
-                    text = "运动数据来自 Garmin Connect · 只读同步",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
         }
     }
 }
@@ -188,12 +165,12 @@ private fun SportFilterChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = if (selected) {
             MaterialTheme.colorScheme.onPrimary
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            MaterialTheme.colorScheme.onSurface
         },
         border = if (selected) null else {
             BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -201,9 +178,8 @@ private fun SportFilterChip(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
         )
     }
 }
@@ -211,14 +187,11 @@ private fun SportFilterChip(
 @Composable
 private fun SportsSummaryCard(
     activities: List<ActivityRecord>,
-    selectedGroup: SportGroup,
     imperial: Boolean,
 ) {
     val count = activities.size
     val totalSeconds = activities.sumOf { it.durationSeconds ?: 0.0 }
     val totalMeters = activities.sumOf { it.distanceMeters ?: 0.0 }
-    val totalCalories = activities.sumOf { it.calories ?: 0.0 }
-    val totalLoad = activities.sumOf { it.trainingLoad ?: 0.0 }
     val durationValue: String
     val durationUnit: String
     if (totalSeconds >= 3600) {
@@ -232,107 +205,55 @@ private fun SportsSummaryCard(
 
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(vertical = 16.dp, horizontal = 10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(
-                icon = Icons.AutoMirrored.Filled.DirectionsRun,
-                tint = MaterialTheme.colorScheme.primary,
-                size = 40.dp,
-                iconSize = 22.dp,
-            )
-            Spacer(Modifier.width(11.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "运动概览",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = if (selectedGroup == SportGroup.All) "全部运动" else sportGroupLabel(selectedGroup),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Pill(
-                text = "$count 次",
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
-        Spacer(Modifier.height(18.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
-            SummaryStat(
-                label = "运动次数",
+            SummaryIconStat(
+                icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                tint = MetricColors.steps,
                 value = count.toString(),
                 unit = "次",
                 modifier = Modifier.weight(1f),
             )
-            SummaryStat(
-                label = "总时长",
+            SummaryIconStat(
+                icon = Icons.Default.Timer,
+                tint = MetricColors.sleep,
                 value = durationValue,
                 unit = durationUnit,
                 modifier = Modifier.weight(1f),
             )
-            SummaryStat(
-                label = "总距离",
+            SummaryIconStat(
+                icon = Icons.Default.Route,
+                tint = MetricColors.bodyBattery,
                 value = distanceText,
                 unit = distanceUnit(imperial),
                 modifier = Modifier.weight(1f),
             )
         }
-        if (totalCalories > 0 || totalLoad > 0) {
-            Spacer(Modifier.height(14.dp))
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    if (totalCalories > 0) {
-                        Text(
-                            text = "消耗 ${formatInt(totalCalories.roundToInt())} 千卡",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (totalLoad > 0) {
-                        Text(
-                            text = "训练负荷 ${totalLoad.roundToInt()}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
 @Composable
-private fun SummaryStat(
-    label: String,
+private fun SummaryIconStat(
+    icon: ImageVector,
+    tint: Color,
     value: String,
     unit: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(19.dp),
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
             Spacer(Modifier.width(3.dp))
@@ -350,14 +271,13 @@ private fun SummaryStat(
 @Composable
 private fun DateHeader(date: LocalDate, today: LocalDate) {
     val label = when (date) {
-        today -> "今天 · ${formatDateWithWeekday(date)}"
-        today.minusDays(1) -> "昨天 · ${formatDateWithWeekday(date)}"
+        today -> "今天"
+        today.minusDays(1) -> "昨天"
         else -> formatDateWithWeekday(date)
     }
     Text(
         text = label,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.padding(top = 8.dp, start = 2.dp, bottom = 2.dp),
     )
@@ -374,93 +294,109 @@ private fun ActivityCard(
     val title = activity.name.takeIf { it.isNotBlank() && it != typeLabel } ?: typeLabel
     val te = activity.aerobicTrainingEffect?.takeIf { it > 0 }
     val showDistance = activity.distanceMeters != null && activity.distanceMeters > 1.0
-    val distanceText = if (showDistance) {
-        formatDecimal(distanceValue(activity.distanceMeters, imperial), 2)
-    } else {
-        activity.calories?.let { formatInt(it.roundToInt()) } ?: "—"
-    }
-    val distanceLabel = if (showDistance) "距离（${distanceUnit(imperial)}）" else "热量（千卡）"
+    val distanceText = formatDecimal(distanceValue(activity.distanceMeters, imperial), 2)
+    val caloriesText = activity.calories?.let { "${formatInt(it.roundToInt())} 千卡" }
 
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(
-                icon = activityIcon(activity.typeKey),
+            Icon(
+                imageVector = activityIcon(activity.typeKey),
+                contentDescription = typeLabel,
                 tint = tint,
-                size = 42.dp,
-                iconSize = 23.dp,
+                modifier = Modifier.size(20.dp),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(1.dp))
                 Text(
-                    text = if (title == typeLabel) {
-                        formatClock(activity.start)
-                    } else {
-                        "${formatClock(activity.start)} · $typeLabel"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
+                    text = formatClock(activity.start),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
                 )
             }
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.size(18.dp),
             )
         }
-        Spacer(Modifier.height(14.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            ActivityStat(
-                label = distanceLabel,
-                value = distanceText,
-                modifier = Modifier.weight(1f),
-            )
-            ActivityStat(
-                label = "用时",
-                value = formatClockDuration(activity.durationSeconds),
-                modifier = Modifier.weight(1f),
-            )
-            ActivityStat(
-                label = "平均心率",
-                value = activity.averageHeartRate?.let { "${formatDecimal(it, 0)} bpm" } ?: "—",
-                modifier = Modifier.weight(1f),
-            )
+        Spacer(Modifier.height(11.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showDistance) {
+                ActivityValue(
+                    icon = Icons.Default.Route,
+                    text = "$distanceText ${distanceUnit(imperial)}",
+                    tint = MetricColors.distance,
+                    description = "距离",
+                )
+            } else if (caloriesText != null) {
+                ActivityValue(
+                    icon = Icons.Default.LocalFireDepartment,
+                    text = caloriesText,
+                    tint = MetricColors.calories,
+                    description = "热量",
+                )
+            }
+            activity.durationSeconds?.let {
+                ActivityValue(
+                    icon = Icons.Default.Timer,
+                    text = formatClockDuration(it),
+                    tint = MetricColors.neutral,
+                    description = "用时",
+                )
+            }
+            activity.averageHeartRate?.let {
+                ActivityValue(
+                    icon = Icons.Default.Favorite,
+                    text = "${formatDecimal(it, 0)} bpm",
+                    tint = MetricColors.heart,
+                    description = "平均心率",
+                )
+            }
         }
-        if (te != null || activity.calories != null || activity.trainingLoad != null) {
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                if (te != null) {
-                    Pill(
-                        text = "有氧 ${formatDecimal(te, 1)} · ${trainingEffectLabel(activity.trainingEffectLabel)}",
-                        containerColor = tint.copy(alpha = 0.13f),
-                        contentColor = tint,
+        if (te != null || (showDistance && caloriesText != null) || activity.trainingLoad != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                te?.let {
+                    ActivityValue(
+                        icon = Icons.Default.TrendingUp,
+                        text = formatDecimal(it, 1),
+                        tint = tint,
+                        description = "有氧训练效果",
                     )
                 }
-                activity.calories?.let { calories ->
-                    Pill(
-                        text = "${formatInt(calories.roundToInt())} 千卡",
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (showDistance && caloriesText != null) {
+                    ActivityValue(
+                        icon = Icons.Default.LocalFireDepartment,
+                        text = caloriesText,
+                        tint = MetricColors.calories,
+                        description = "热量",
                     )
                 }
-                activity.trainingLoad?.let { load ->
-                    Pill(
-                        text = "负荷 ${load.roundToInt()}",
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                activity.trainingLoad?.let {
+                    ActivityValue(
+                        icon = Icons.Default.Bolt,
+                        text = it.roundToInt().toString(),
+                        tint = MetricColors.intensity,
+                        description = "训练负荷",
                     )
                 }
             }
@@ -469,57 +405,51 @@ private fun ActivityCard(
 }
 
 @Composable
-private fun ActivityStat(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
+private fun ActivityValue(
+    icon: ImageVector,
+    text: String,
+    tint: Color,
+    description: String,
 ) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(15.dp),
         )
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.width(5.dp))
         Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold,
+            text = text,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
     }
 }
 
 @Composable
-private fun EmptySportsCard(title: String, message: String) {
+private fun EmptySportsCard(title: String) {
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(24.dp),
+        contentPadding = PaddingValues(vertical = 28.dp, horizontal = 16.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            IconBadge(
-                icon = Icons.AutoMirrored.Filled.DirectionsRun,
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
+                contentDescription = null,
                 tint = MetricColors.neutral,
-                size = 52.dp,
-                iconSize = 28.dp,
+                modifier = Modifier.size(40.dp),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
             )
         }
     }
