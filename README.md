@@ -5,7 +5,8 @@
 - 只读同步，不修改 Garmin 数据，不经过任何第三方服务器
 - API Key 与访问令牌只保存在本机，使用 Android Keystore（AES-GCM）加密
 - 底部导航：**健康 / 运动 / 日历**
-- 当前版本：`0.1.0`（初始化版本，可编译、可安装、已接通真实 Garmin 接口）
+- 外观：**Things 3 风格**（与 Gallery Android 的 Things 3 主题一致：分组灰底、白色圆角卡片、iOS 蓝强调色、悬浮胶囊底栏），界面以图标表达功能、尽量少用解释性小字
+- 当前版本：`0.1.0`（可编译、可安装、已接通真实 Garmin 接口）
 
 > 本项目是第三方应用，与 Garmin 没有关联，也不是医疗器械；展示内容不构成医疗建议。
 
@@ -13,14 +14,18 @@
 
 - **接入**：首次启动引导页，粘贴 `GCDC_…` 个人 API Key，真实换取 24 小时访问令牌并验证连接
 - **数据同步**：读取个人设置、每日汇总、睡眠、HRV、运动列表；按日期范围拉取与合并，支持离线快照
-- **健康页**：今日状态卡（身体电量 / 睡眠评分 / HRV）、步数环、睡眠阶段条、静息心率 / 压力 / 身体电量 / 呼吸 / 水分 / 强度分钟 / 血氧卡片、今日运动
-- **运动页**：概览统计、分类筛选、按日期分组的运动列表、运动详情（核心数据、训练效果、心率区间）
-- **日历页**：月历 + 每日数据指示点、切换月份按需加载、选中日期的步数 / 睡眠 / 身体电量 / 睡眠阶段 / 当天运动
-- **指标趋势**：点击健康指标卡片进入 14 天柱状趋势、最低 / 平均 / 最高
-- **设置**：连接状态、脱敏 Key、令牌有效期、缓存范围、立即同步、更换 Key、断开连接、动态色彩开关
+- **健康页**：今日摘要（身体电量 / 睡眠 / HRV）、步数、两列健康指标卡（睡眠、静息心率、压力、身体电量、呼吸、水分、强度分钟；有血氧时显示血氧）、今日运动
+- **运动页**：图标化概览统计、分类筛选、按日期分组的运动列表、运动详情（图标化核心数据、训练效果、心率区间）
+- **日历页**：Things 3 风格月历格 + 每日数据指示点、切换月份按需加载、选中日期的步数 / 睡眠 / 身体电量 / 睡眠阶段 / 当天运动
+- **指标趋势**：点击健康指标或 HRV 进入 14 天柱状趋势与最低 / 平均 / 最高
+- **设置**：脱敏 Key、连接状态、图标化的立即同步 / 更换 Key / 断开连接；移除动态色彩设置，固定使用 Things 3 配色（深色跟随系统）
 - **测试**：解析 / 快照 / 范围合并 / 格式化单元测试；可选的在线冒烟测试
 
-详细设计见 [docs/00-初版设计方案.md](docs/00-初版设计方案.md)，Garmin 接口调研见 [docs/01-Garmin-Personal-API-调研.md](docs/01-Garmin-Personal-API-调研.md)。
+文档：
+
+- [初版设计方案](docs/00-初版设计方案.md)（数据流转与初始产品范围）
+- [Garmin Personal API 调研](docs/01-Garmin-Personal-API-调研.md)
+- [Things 3 界面改版与图标优先规范](docs/02-Things3-界面改版.md)（当前界面与视觉规范）
 
 ## 快速开始
 
@@ -63,9 +68,9 @@ GARMIN_PERSONAL_API_KEY='GCDC_...' ./gradlew :app:testDebugUnitTest \
 - Jetpack Compose + Material 3（BOM 2026.11.01），单 Activity
 - 协程 + `StateFlow`，手写依赖容器与 `ViewModelProvider.Factory`
 - `HttpURLConnection` + `org.json`：Garmin 客户端不依赖 Android SDK，便于 JVM 测试
-- DataStore Preferences：外观偏好
 - Android Keystore + SharedPreferences：加密保存 API Key / Token
 - 应用私有 JSON 快照：v0.1 离线缓存（后续范围扩大时迁移 Room）
+- 主题：固定 Things 3 配色 / 字号 / 圆角（浅色、深色跟随系统），不再使用动态取色
 
 没有引入 Hilt、Navigation Compose、Room、WorkManager：v0.1 只有一条数据链路和三个根页面，保持依赖最少；引入时机见设计文档路线图。
 
@@ -82,13 +87,13 @@ app/src/main/java/io/github/shaoxianshi/health/
 │       ├── garmin/GarminParser.kt
 │       ├── HealthRepository.kt   # 唯一数据入口：凭据、刷新、范围分片、合并、缓存
 │       ├── cache/SnapshotCache.kt + SnapshotCodec.kt
-│       └── settings/AppSettings.kt + CredentialStore.kt
+│       └── settings/CredentialStore.kt
 └── ui/
-    ├── HealthApp.kt              # 主题、阶段路由、底栏、全屏覆盖层
+    ├── HealthApp.kt              # 主题、阶段路由、Things 3 悬浮胶囊底栏、全屏覆盖层
     ├── HealthViewModel.kt        # 单一 UiState + 同步互斥 + 日期/月份选择
     ├── onboarding/ health/ sports/ calendar/ metric/ settings/
-    ├── components/               # 卡片、环形进度、迷你趋势、错误条等
-    └── theme/                    # 配色、指标色、格式化函数
+    ├── components/               # Things 3 卡片、顶栏、迷你趋势、图标重试横幅等
+    └── theme/                    # Things 3 配色 / 字体 / 形状、指标色、格式化函数
 ```
 
 ## 数据与安全
