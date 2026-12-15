@@ -69,13 +69,11 @@ fun SettingsScreen(
     tokenExpiresAtMillis: Long?,
     isSyncing: Boolean,
     syncError: String?,
-    dynamicColor: Boolean,
     onClose: () -> Unit,
     onSyncNow: () -> Unit,
     onRetry: () -> Unit,
     onReplaceKey: () -> Unit,
     onDisconnect: () -> Unit,
-    onToggleDynamicColor: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showDisconnectDialog by rememberSaveable { mutableStateOf(false) }
@@ -241,40 +239,6 @@ fun SettingsScreen(
                 ) {
                     Text("断开 Garmin 连接", fontWeight = FontWeight.Medium)
                 }
-            }
-
-            HealthCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(18.dp),
-            ) {
-                Text(
-                    text = "外观",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "动态色彩",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "使用系统壁纸取色（Android 12+）。关闭时使用健康应用的默认配色。",
-                            style = MaterialTheme.typography.bodySmall,
-                            lineHeight = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(checked = dynamicColor, onCheckedChange = onToggleDynamicColor)
-                }
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                Spacer(Modifier.height(12.dp))
-                InfoRow(label = "深色模式", value = "跟随系统")
             }
 
             HealthCard(

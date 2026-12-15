@@ -8,7 +8,6 @@ import io.github.shaoxianshi.health.core.data.GarminNotConnectedException
 import io.github.shaoxianshi.health.core.data.HealthRepository
 import io.github.shaoxianshi.health.core.data.SessionExpiredException
 import io.github.shaoxianshi.health.core.data.garmin.GarminApiException
-import io.github.shaoxianshi.health.core.data.settings.AppSettings
 import io.github.shaoxianshi.health.core.model.DateRange
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
 import kotlinx.coroutines.CancellationException
@@ -44,13 +43,11 @@ data class HealthUiState(
     val openActivityId: Long? = null,
     val openMetric: MetricKind? = null,
     val showSettings: Boolean = false,
-    val dynamicColor: Boolean = false,
     val fatalError: String? = null,
 )
 
 class HealthViewModel(
     private val repository: HealthRepository,
-    private val appSettings: AppSettings,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HealthUiState())
     val state: StateFlow<HealthUiState> = _state.asStateFlow()
@@ -59,11 +56,6 @@ class HealthViewModel(
     private var lastRequestedRange: DateRange? = null
 
     init {
-        viewModelScope.launch {
-            appSettings.dynamicColor.collect { enabled ->
-                _state.update { it.copy(dynamicColor = enabled) }
-            }
-        }
         viewModelScope.launch { bootstrap() }
     }
 
@@ -248,7 +240,6 @@ class HealthViewModel(
         runCatching { repository.disconnect() }
         _state.value = HealthUiState(
             stage = AppStage.Onboarding,
-            dynamicColor = _state.value.dynamicColor,
             onboardingNotice = "API Key 已失效或已过期。请到 Garmin Connect 重新创建一个 Personal API Key 后再连接。",
         )
     }
@@ -258,7 +249,6 @@ class HealthViewModel(
             runCatching { repository.disconnect() }
             _state.value = HealthUiState(
                 stage = AppStage.Onboarding,
-                dynamicColor = _state.value.dynamicColor,
             )
         }
     }
@@ -329,12 +319,6 @@ class HealthViewModel(
         _state.update { it.copy(openMetric = null) }
     }
 
-    fun setDynamicColor(enabled: Boolean) {
-        viewModelScope.launch {
-            appSettings.setDynamicColor(enabled)
-        }
-    }
-
     fun today(): LocalDate = todayFor(_state.value.snapshot)
 
     fun maskedApiKey(): String = repository.maskedApiKey() ?: ""
@@ -386,7 +370,7 @@ class HealthViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(HealthViewModel::class.java)) {
-                return HealthViewModel(container.repository, container.appSettings) as T
+                return HealthViewModel(container.repository) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
