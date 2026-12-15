@@ -5,14 +5,19 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 心形：从左上柔和红渐变到右下中性灰 -->
+    <!-- 空心心形轮廓：内部透明，描边从左上柔和红渐变到右下中性灰 -->
     <group
         android:translateX="24"
         android:translateY="24"
         android:scaleX="2.5"
         android:scaleY="2.5">
-        <path android:pathData="M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z">
-            <aapt:attr name="android:fillColor">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:pathData="M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z"
+            android:strokeWidth="1.9"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round">
+            <aapt:attr name="android:strokeColor">
                 <gradient
                     android:type="linear"
                     android:startX="3.5"
@@ -25,18 +30,11 @@
             </aapt:attr>
         </path>
     </group>
-    <!-- 白色走线底：让心电波穿过心形时保持清晰边界 -->
+    <!-- 心电波：同样从左到右由柔和红渐变到中性灰 -->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M34,54 L44,54 L48.5,44 L55,64 L60,50 L63.5,54 L74,54"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="7.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <!-- 心电波：从左到右由柔和红渐变到中性灰 -->
-    <path
-        android:pathData="M34,54 L44,54 L48.5,44 L55,64 L60,50 L63.5,54 L74,54"
-        android:strokeWidth="4.6"
+        android:strokeWidth="4.4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round">
         <aapt:attr name="android:strokeColor">
