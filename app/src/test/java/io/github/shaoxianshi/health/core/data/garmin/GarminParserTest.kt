@@ -1,0 +1,194 @@
+package io.github.shaoxianshi.health.core.data.garmin
+
+import io.github.shaoxianshi.health.core.model.BodyBatterySummary
+import io.github.shaoxianshi.health.core.model.HealthSnapshot
+import io.github.shaoxianshi.health.core.model.UserProfile
+import io.github.shaoxianshi.health.core.data.cache.SnapshotCodec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+class GarminParserTest {
+    private fun fixture(name: String): String =
+        checkNotNull(javaClass.getResource("/$name")) { "Missing fixture $name" }.readText()
+
+    @Test
+    fun profileParsesTimezoneAndWeekStart() {
+        val profile = GarminParser.parseProfile(fixture("profile.json"))
+        assertEquals("Asia/Hong_Kong", profile.timeZoneId)
+        assertEquals("metric", profile.measurementSystem)
+        assertEquals("zh_CN", profile.locale)
+        assertEquals(DayOfWeek.SUNDAY, profile.firstDayOfWeek)
+        assertFalse(profile.usesImperialUnits)
+    }
+
+    @Test
+    fun dailySummariesParseNestedFieldsAndKeepMissingValuesNull() {
+        val daily = GarminParser.parseDailySummaries(fixture("summaries.json"))
+        assertEquals(2, daily.size)
+        assertEquals(LocalDate.of(2026, 12, 13), daily[0].date)
+        assertEquals(LocalDate.of(2026, 12, 14), daily[1].date)
+
+        val older = daily[0]
+        assertEquals(813, older.steps)
+        assertEquals(3860, older.stepGoal)
+        assertEquals(31, older.bodyBattery?.latest)
+        assertEquals(500, older.hydrationMl)
+        assertEquals(0, older.intensityMinutesWeighted)
+        assertNull(older.floorsAscended)
+        assertNull(older.spo2Average)
+
+        val latest = daily[1]
+        assertEquals(2208, latest.steps)
+        assertEquals(3250, latest.stepGoal)
+        assertEquals(1778.0, latest.stepDistanceMeters!!, 0.001)
+        assertEquals(3, latest.floorsAscended)
+        assertEquals(1543, latest.restingCalories)
+        assertEquals(335, latest.activeCalories)
+        assertEquals(1878, latest.totalCalories)
+        assertEquals(51, latest.restingHeartRate)
+        assertEquals(50, latest.minHeartRate)
+        assertEquals(150, latest.maxHeartRate)
+        assertEquals(38, latest.stressAverage)
+        assertEquals(92, latest.stressMax)
+        assertEquals("balanced", latest.stressQualifier)
+        assertEquals(443, latest.stressRestMinutes)
+        assertEquals(119, latest.stressLowMinutes)
+        assertEquals(322, latest.stressMediumMinutes)
+        assertEquals(55, latest.stressHighMinutes)
+        assertEquals(BodyBatterySummary(22, 22, 84, 53, 62), latest.bodyBattery)
+        assertEquals(16.0, latest.respirationAverage!!, 0.001)
+        assertEquals(7.0, latest.respirationMin!!, 0.001)
+        assertEquals(23.0, latest.respirationMax!!, 0.001)
+        assertEquals(0, latest.hydrationMl)
+        assertEquals(3173, latest.hydrationGoalMl)
+        assertEquals(2, latest.moderateIntensityMinutes)
+        assertEquals(21, latest.vigorousIntensityMinutes)
+        assertEquals(23, latest.intensityMinutesRaw)
+        assertEquals(44, latest.intensityMinutesWeighted)
+        assertEquals(150, latest.intensityGoal)
+        // 真实响应里 pulseOx 可能只有海拔，没有血氧：必须保持 null，而不是 0。
+        assertNull(latest.spo2Average)
+        assertNull(latest.spo2Lowest)
+        assertEquals(1.778, latest.kmDistance(imperial = false)!!, 0.001)
+        assertEquals(1.1048, latest.kmDistance(imperial = true)!!, 0.001)
+    }
+
+    @Test
+    fun sleepParsesStagesScoresAndLocalWallTime() {
+        val sleep = GarminParser.parseSleep(fixture("sleep.json"))
+        assertEquals(2, sleep.size)
+        assertEquals(LocalDate.of(2026, 12, 13), sleep[0].date)
+        assertEquals(LocalDate.of(2026, 12, 14), sleep[1].date)
+
+        val older = sleep[0]
+        assertEquals(398, older.totalMinutes)
+        assertEquals(10, older.napMinutes)
+
+        val latest = sleep[1]
+        assertEquals(349, latest.totalMinutes)
+        assertEquals(139, latest.deepMinutes)
+        assertEquals(147, latest.lightMinutes)
+        assertEquals(63, latest.remMinutes)
+        assertEquals(27, latest.awakeMinutes)
+        assertEquals(72, latest.score)
+        assertEquals("FAIR", latest.scoreQualifier)
+        assertEquals(530, latest.needMinutes)
+        assertEquals(56.0, latest.avgHeartRate!!, 0.001)
+        assertEquals(15.0, latest.avgRespiration!!, 0.001)
+        assertEquals(LocalDateTime.of(2026, 12, 14, 1, 5, 4), latest.start)
+        assertEquals(LocalDateTime.of(2026, 12, 14, 7, 21, 4), latest.end)
+        assertEquals(376, latest.stageTotalMinutes)
+    }
+
+    @Test
+    fun hrvParsesSummaryAndBaseline() {
+        val hrv = GarminParser.parseHrv(fixture("hrv.json"))
+        assertEquals(2, hrv.size)
+        assertNull(hrv[0].lastNightAvg)
+        val latest = hrv[1]
+        assertEquals(LocalDate.of(2026, 12, 14), latest.date)
+        assertEquals(46, latest.lastNightAvg)
+        assertEquals(40, latest.weeklyAvg)
+        assertEquals(85, latest.fiveMinHigh)
+        assertEquals(36, latest.baselineLowUpper)
+        assertEquals(37, latest.baselineBalancedLow)
+        assertEquals(45, latest.baselineBalancedHigh)
+        assertEquals("BALANCED", latest.status)
+        assertEquals("HRV_BALANCED_6", latest.feedbackPhrase)
+    }
+
+    @Test
+    fun activitiesParseZonesAndAreSortedNewestFirst() {
+        val activities = GarminParser.parseActivities(fixture("activities.json"))
+        assertEquals(3, activities.size)
+        assertEquals(listOf(900002L, 900001L, 900003L), activities.map { it.id })
+
+        val ride = activities[0]
+        assertEquals("cycling", ride.typeKey)
+        assertEquals(LocalDateTime.of(2026, 12, 14, 20, 7, 30), ride.start)
+        assertEquals(3866.1, ride.distanceMeters!!, 0.01)
+        assertEquals(931.93, ride.durationSeconds!!, 0.01)
+        assertEquals(141.0, ride.calories!!, 0.01)
+        assertEquals(122.0, ride.averageHeartRate!!, 0.01)
+        assertEquals(-1, ride.bodyBatteryDelta)
+        assertEquals(1.4, ride.aerobicTrainingEffect!!, 0.01)
+        assertEquals("RECOVERY", ride.trainingEffectLabel)
+        assertTrue(ride.hasHeartRateZones)
+        assertEquals(231.0, ride.hrZoneSeconds[0], 0.01)
+        assertEquals(0.0, ride.hrZoneSeconds[4], 0.01)
+
+        val run = activities[1]
+        assertEquals("running", run.typeKey)
+        assertEquals(LocalDate.of(2026, 12, 13), run.date)
+        assertFalse(run.hasHeartRateZones)
+
+        val strength = activities[2]
+        assertNull(strength.distanceMeters)
+        assertNull(strength.averageSpeedMps)
+    }
+
+    @Test
+    fun snapshotRoundTripKeepsAllFieldsAndRanges() {
+        val profile = UserProfile(
+            timeZoneId = "Asia/Hong_Kong",
+            measurementSystem = "metric",
+            locale = "zh_CN",
+            firstDayOfWeek = DayOfWeek.SUNDAY,
+        )
+        val snapshot = HealthSnapshot(
+            profile = profile,
+            daily = GarminParser.parseDailySummaries(fixture("summaries.json")),
+            sleep = GarminParser.parseSleep(fixture("sleep.json")),
+            hrv = GarminParser.parseHrv(fixture("hrv.json")),
+            activities = GarminParser.parseActivities(fixture("activities.json")),
+            loadedRanges = listOf(
+                io.github.shaoxianshi.health.core.model.DateRange(
+                    LocalDate.of(2026, 11, 15),
+                    LocalDate.of(2026, 12, 14),
+                ),
+            ),
+            loadedFrom = LocalDate.of(2026, 11, 15),
+            loadedTo = LocalDate.of(2026, 12, 14),
+            syncedAtMillis = 1_797_250_000_000L,
+        )
+        val encoded = SnapshotCodec.encode(snapshot)
+        val decoded = SnapshotCodec.decode(encoded)
+        assertNotNull(decoded)
+        // 起终点坐标只解析、不入快照、不进 UI。
+        val expected = snapshot.copy(
+            activities = snapshot.activities.map { it.copy(startLatitude = null, startLongitude = null) },
+        )
+        assertEquals(expected, decoded)
+        assertFalse(encoded.contains("startLatitude"))
+        assertTrue(decoded!!.covers(LocalDate.of(2026, 11, 20), LocalDate.of(2026, 12, 1)))
+        assertFalse(decoded.covers(LocalDate.of(2026, 11, 14), LocalDate.of(2026, 12, 1)))
+        assertNull(SnapshotCodec.decode("not json"))
+    }
+}

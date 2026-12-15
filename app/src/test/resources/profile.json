@@ -1,0 +1,13 @@
+{
+  "displayName": "test-user",
+  "preferredLocale": "zh_CN",
+  "measurementSystem": "metric",
+  "firstDayOfWeek": {
+    "dayId": 2,
+    "dayName": "sunday",
+    "sortOrder": 2,
+    "isPossibleFirstDay": true
+  },
+  "timeFormat": { "formatKey": "time_twenty_four_hr" },
+  "timeZone": "Asia/Hong_Kong"
+}

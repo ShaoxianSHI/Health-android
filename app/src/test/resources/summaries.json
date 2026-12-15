@@ -1,0 +1,49 @@
+{
+  "data": [
+    {
+      "calendarDate": "2026-12-13",
+      "movement": {
+        "steps": { "goal": 3860, "value": 813, "distanceInMeters": 655.0 }
+      },
+      "calories": { "burnedResting": 1500, "burnedActive": 110, "burnedTotal": 1610 },
+      "heartRate": { "minValue": 48, "maxValue": 106, "restingValue": 55 },
+      "stress": {
+        "avgLevel": 26,
+        "maxLevel": 71,
+        "qualifier": "low",
+        "restDurationInMillis": 18000000,
+        "lowStressDurationInMillis": 9000000,
+        "mediumStressDurationInMillis": 3600000,
+        "highStressDurationInMillis": 0
+      },
+      "bodyBattery": { "minValue": 30, "maxValue": 72, "chargedValue": 42, "drainedValue": 28, "latestValue": 31 },
+      "respiration": { "avgValue": 17, "minValue": 9, "maxValue": 22 },
+      "hydration": { "goalInMl": 3173, "consumedInMl": 500 },
+      "intensityMinutes": { "goal": 150, "moderate": 0, "vigorous": 0 },
+      "pulseOx": { "avgAltitudeInMeters": 50.0 }
+    },
+    {
+      "calendarDate": "2026-12-14",
+      "movement": {
+        "steps": { "goal": 3250, "value": 2208, "distanceInMeters": 1778.0 },
+        "floorsAscended": { "goal": 10, "value": 3, "distanceInMeters": 10.67 }
+      },
+      "calories": { "burnedResting": 1543, "burnedActive": 335, "burnedTotal": 1878 },
+      "heartRate": { "minValue": 50, "maxValue": 150, "restingValue": 51 },
+      "stress": {
+        "avgLevel": 38,
+        "maxLevel": 92,
+        "qualifier": "balanced",
+        "restDurationInMillis": 26580000,
+        "lowStressDurationInMillis": 7140000,
+        "mediumStressDurationInMillis": 19320000,
+        "highStressDurationInMillis": 3300000
+      },
+      "bodyBattery": { "minValue": 22, "maxValue": 84, "chargedValue": 53, "drainedValue": 62, "latestValue": 22 },
+      "respiration": { "avgValue": 16, "minValue": 7, "maxValue": 23 },
+      "hydration": { "goalInMl": 3173, "consumedInMl": 0 },
+      "intensityMinutes": { "goal": 150, "moderate": 2, "vigorous": 21 },
+      "pulseOx": { "avgAltitudeInMeters": 50.0 }
+    }
+  ]
+}

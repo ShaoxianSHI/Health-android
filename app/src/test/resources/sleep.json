@@ -1,0 +1,48 @@
+[
+  {
+    "id": 1001,
+    "userProfilePK": 1,
+    "calendarDate": "2026-12-14",
+    "sleepTimeSeconds": 20940,
+    "napTimeSeconds": 0,
+    "sleepWindowConfirmed": true,
+    "sleepStartTimestampGMT": 1797181504000,
+    "sleepEndTimestampGMT": 1797204064000,
+    "sleepStartTimestampLocal": 1797210304000,
+    "sleepEndTimestampLocal": 1797232864000,
+    "deepSleepSeconds": 8340,
+    "lightSleepSeconds": 8820,
+    "remSleepSeconds": 3780,
+    "awakeSleepSeconds": 1620,
+    "averageRespirationValue": 15.0,
+    "lowestRespirationValue": 7.0,
+    "highestRespirationValue": 21.0,
+    "awakeCount": 1,
+    "avgSleepStress": 15.0,
+    "avgHeartRate": 56.0,
+    "sleepScores": {
+      "totalDuration": { "qualifierKey": "FAIR" },
+      "overall": { "value": 72, "qualifierKey": "FAIR" },
+      "deepPercentage": { "value": 40, "qualifierKey": "EXCELLENT" }
+    },
+    "sleepNeed": { "baseline": 480, "actual": 530, "feedback": "HIGHLY_INCREASED" }
+  },
+  {
+    "id": 1000,
+    "userProfilePK": 1,
+    "calendarDate": "2026-12-13",
+    "sleepTimeSeconds": 23880,
+    "napTimeSeconds": 600,
+    "sleepStartTimestampLocal": 1797127582000,
+    "sleepEndTimestampLocal": 1797155302000,
+    "deepSleepSeconds": 7260,
+    "lightSleepSeconds": 11400,
+    "remSleepSeconds": 5220,
+    "awakeSleepSeconds": 3840,
+    "avgHeartRate": 57.0,
+    "avgSleepStress": 19.0,
+    "sleepScores": {
+      "overall": { "value": 64, "qualifierKey": "FAIR" }
+    }
+  }
+]
