@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -80,6 +84,10 @@ private data class TrendPoint(val date: LocalDate, val value: Double?)
 private data class CurveSample(val timestampMillis: Long, val value: Float)
 private const val HEART_RATE_GAP_MS = 30L * 60L * 1000L
 private const val HOURLY_GAP_MS = 2L * 60L * 60L * 1000L
+private val SleepDeepColor = Color(0xFF4F5BC4)
+private val SleepLightColor = Color(0xFF9AA6EE)
+private val SleepRemColor = Color(0xFF56C4D6)
+private val SleepAwakeColor = Color(0xFFE0AE4A)
 
 @Composable
 fun MetricDetailScreen(
@@ -209,8 +217,8 @@ fun MetricDetailScreen(
                 }
             }
 
-            if (sleepStats.isNotEmpty()) {
-                DetailStatsCard(title = "睡眠详情", stats = sleepStats)
+            if (kind == MetricKind.Sleep && selectedSleep != null) {
+                SleepDetailCard(sleep = selectedSleep, stats = sleepStats)
             }
             if (hrvStats.isNotEmpty()) {
                 DetailStatsCard(title = "HRV 详情", stats = hrvStats)
@@ -319,6 +327,100 @@ fun MetricDetailScreen(
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+@Composable
+private fun SleepDetailCard(
+    sleep: SleepRecord,
+    stats: List<StatItem>,
+) {
+    HealthCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Text(
+            text = "睡眠详情",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(14.dp))
+        SleepStageSegments(sleep)
+        Spacer(Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            StageLegend("深睡", sleep.deepMinutes, SleepDeepColor, Modifier.weight(1f))
+            StageLegend("浅睡", sleep.lightMinutes, SleepLightColor, Modifier.weight(1f))
+            StageLegend("REM", sleep.remMinutes, SleepRemColor, Modifier.weight(1f))
+            StageLegend("清醒", sleep.awakeMinutes, SleepAwakeColor, Modifier.weight(1f))
+        }
+        if (stats.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(14.dp))
+            StatGrid(items = stats, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun SleepStageSegments(sleep: SleepRecord) {
+    val segments = buildList {
+        val deep = sleep.stageFraction(sleep.deepMinutes)
+        val light = sleep.stageFraction(sleep.lightMinutes)
+        val rem = sleep.stageFraction(sleep.remMinutes)
+        val awake = sleep.stageFraction(sleep.awakeMinutes)
+        if (deep > 0f) add(deep to SleepDeepColor)
+        if (light > 0f) add(light to SleepLightColor)
+        if (rem > 0f) add(rem to SleepRemColor)
+        if (awake > 0f) add(awake to SleepAwakeColor)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.outlineVariant),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        segments.forEach { (fraction, color) ->
+            Box(
+                modifier = Modifier
+                    .weight(fraction)
+                    .fillMaxHeight()
+                    .background(color),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StageLegend(
+    label: String,
+    minutes: Int?,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = minutes?.let { formatMinutesCompact(it) } ?: "—",
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
