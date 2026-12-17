@@ -254,7 +254,9 @@ object GarminParser {
     }
 
     fun parseHeartRateValues(json: String): List<Pair<Long, Int>> =
-        parseHeartRateSeries(json, LocalDate.EPOCH).samples.map { it.timestampMillis to it.bpm }
+        parseHeartRateSeries(json, LocalDate.of(1970, 1, 1))
+            .samples
+            .map { it.timestampMillis to it.bpm }
 
     fun parseSpo2Series(json: String, fallbackDate: LocalDate): SpO2Series {
         val parsed = JSONObject(json)
