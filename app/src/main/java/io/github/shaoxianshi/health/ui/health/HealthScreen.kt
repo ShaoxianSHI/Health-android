@@ -118,7 +118,6 @@ fun HealthScreen(
                     title = "健康",
                     subtitle = formatDateWithWeekday(today),
                     onOpenSettings = onOpenSettings,
-                    isSyncing = isSyncing,
                     hasSyncError = syncError != null,
                     onRetrySync = onRetry,
                 )

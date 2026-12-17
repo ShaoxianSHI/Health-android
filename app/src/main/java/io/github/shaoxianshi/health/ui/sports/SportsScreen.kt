@@ -101,7 +101,6 @@ fun SportsScreen(
                 PageHeader(
                     title = "运动",
                     onOpenSettings = onOpenSettings,
-                    isSyncing = isSyncing,
                     hasSyncError = syncError != null,
                     onRetrySync = onRetry,
                 )

@@ -122,7 +122,6 @@ fun CalendarScreen(
                 PageHeader(
                     title = "日历",
                     onOpenSettings = onOpenSettings,
-                    isSyncing = isSyncing,
                     hasSyncError = syncError != null,
                     onRetrySync = onRetry,
                 )

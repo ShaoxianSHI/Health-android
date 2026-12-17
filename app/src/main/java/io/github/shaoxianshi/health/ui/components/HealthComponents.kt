@@ -117,13 +117,12 @@ fun PageHeader(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    isSyncing: Boolean = false,
     hasSyncError: Boolean = false,
     onRetrySync: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     // Things 3 风格：标题直接落在分组灰底上，工具图标用蓝色线条，不加卡片底。
-    // 同步状态用图标表达：同步中转圈，失败显示断云图标，点按重试。
+    // 同步中由下拉刷新指示器统一表达，失败时在标题栏显示断云图标，点按重试。
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -149,15 +148,7 @@ fun PageHeader(
             }
         }
         trailing?.invoke()
-        if (isSyncing) {
-            Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        } else if (hasSyncError && onRetrySync != null) {
+        if (hasSyncError && onRetrySync != null) {
             IconButton(onClick = onRetrySync, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Default.CloudOff,
