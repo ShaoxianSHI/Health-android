@@ -27,12 +27,10 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.EventBusy
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,9 +56,7 @@ import io.github.shaoxianshi.health.ui.components.HealthCard
 import io.github.shaoxianshi.health.ui.components.PageHeader
 import io.github.shaoxianshi.health.ui.components.Pill
 import io.github.shaoxianshi.health.ui.components.SectionHeader
-import io.github.shaoxianshi.health.ui.components.StatGrid
 import io.github.shaoxianshi.health.ui.components.SyncErrorBanner
-import io.github.shaoxianshi.health.ui.components.sleepDetailStats
 import io.github.shaoxianshi.health.ui.sports.activityColor
 import io.github.shaoxianshi.health.ui.sports.activityIcon
 import io.github.shaoxianshi.health.ui.theme.MetricColors
@@ -71,7 +67,6 @@ import io.github.shaoxianshi.health.ui.theme.formatDateWithWeekday
 import io.github.shaoxianshi.health.ui.theme.formatDecimal
 import io.github.shaoxianshi.health.ui.theme.formatDistance
 import io.github.shaoxianshi.health.ui.theme.formatInt
-import io.github.shaoxianshi.health.ui.theme.formatMinutes
 import io.github.shaoxianshi.health.ui.theme.formatMinutesCompact
 import io.github.shaoxianshi.health.ui.theme.formatMonthTitle
 import io.github.shaoxianshi.health.ui.theme.hrvStatusLabel
@@ -82,11 +77,6 @@ import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.ceil
-
-private val DeepSleepColor = Color(0xFF4F5BC4)
-private val LightSleepColor = Color(0xFF9AA6EE)
-private val RemSleepColor = Color(0xFF56C4D6)
-private val AwakeSleepColor = Color(0xFFE0AE4A)
 
 // 与 Gallery Android 一致：用固定 epoch 把月份映射成 Pager 页码，
 // 这样箭头按钮、左右滑动和「今天」都落在同一套可恢复的页码上。
@@ -182,11 +172,6 @@ fun CalendarScreen(
                     if (daily != null || sleep != null) {
                         item(key = "day_stats") {
                             DayStatsCard(daily = daily, sleep = sleep)
-                        }
-                    }
-                    if (sleep != null) {
-                        item(key = "day_sleep") {
-                            DaySleepCard(sleep = sleep)
                         }
                     }
                     if (activities.isNotEmpty()) {
@@ -562,18 +547,18 @@ private fun DayStatsCard(daily: DailyHealth?, sleep: SleepRecord?) {
                 modifier = Modifier.weight(1f),
             )
             DayIconStat(
-                icon = Icons.Default.Bedtime,
-                tint = MetricColors.sleep,
-                value = sleep?.totalMinutes?.let { formatMinutesCompact(it) } ?: "—",
-                unit = null,
-                modifier = Modifier.weight(1.15f),
-            )
-            DayIconStat(
                 icon = Icons.Default.BatteryChargingFull,
                 tint = MetricColors.bodyBattery,
                 value = daily?.bodyBattery?.latest?.toString() ?: "—",
                 unit = if (daily?.bodyBattery?.latest != null) "/100" else null,
                 modifier = Modifier.weight(1f),
+            )
+            DayIconStat(
+                icon = Icons.Default.Bedtime,
+                tint = MetricColors.sleep,
+                value = sleep?.totalMinutes?.let { formatMinutesCompact(it) } ?: "—",
+                unit = null,
+                modifier = Modifier.weight(1.15f),
             )
         }
     }
@@ -613,136 +598,6 @@ private fun DayIconStat(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun DaySleepCard(sleep: SleepRecord) {
-    HealthCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Default.Bedtime,
-                contentDescription = null,
-                tint = MetricColors.sleep,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "睡眠",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            if (sleep.score != null) {
-                Pill(
-                    text = sleep.score.toString(),
-                    icon = Icons.Default.Star,
-                    containerColor = MetricColors.sleep.copy(alpha = 0.14f),
-                    contentColor = MetricColors.sleep,
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = formatMinutes(sleep.totalMinutes),
-                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (sleep.start != null && sleep.end != null) {
-                Text(
-                    text = "${formatTime(sleep.start)} – ${formatTime(sleep.end)}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 3.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        SleepStageSegments(sleep)
-        Spacer(Modifier.height(12.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            StageLegend("深睡", sleep.deepMinutes, DeepSleepColor, Modifier.weight(1f))
-            StageLegend("浅睡", sleep.lightMinutes, LightSleepColor, Modifier.weight(1f))
-            StageLegend("REM", sleep.remMinutes, RemSleepColor, Modifier.weight(1f))
-            StageLegend("清醒", sleep.awakeMinutes, AwakeSleepColor, Modifier.weight(1f))
-        }
-        val detailStats = sleepDetailStats(sleep)
-        if (detailStats.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(Modifier.height(12.dp))
-            StatGrid(items = detailStats, modifier = Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-private fun SleepStageSegments(sleep: SleepRecord) {
-    val segments = buildList {
-        val deep = sleep.stageFraction(sleep.deepMinutes)
-        val light = sleep.stageFraction(sleep.lightMinutes)
-        val rem = sleep.stageFraction(sleep.remMinutes)
-        val awake = sleep.stageFraction(sleep.awakeMinutes)
-        if (deep > 0f) add(deep to DeepSleepColor)
-        if (light > 0f) add(light to LightSleepColor)
-        if (rem > 0f) add(rem to RemSleepColor)
-        if (awake > 0f) add(awake to AwakeSleepColor)
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(8.dp)
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.outlineVariant),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        segments.forEach { (fraction, color) ->
-            Box(
-                modifier = Modifier
-                    .weight(fraction)
-                    .fillMaxHeight()
-                    .background(color),
-            )
-        }
-    }
-}
-
-@Composable
-private fun StageLegend(
-    label: String,
-    minutes: Int?,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(color),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = minutes?.let { formatMinutesCompact(it) } ?: "—",
-            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
     }
 }
 
@@ -810,5 +665,4 @@ private fun CalendarActivityRow(
     }
 }
 
-private fun formatTime(time: java.time.LocalDateTime): String =
-    String.format(Locale.US, "%02d:%02d", time.hour, time.minute)
+
