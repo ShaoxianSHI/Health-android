@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +58,9 @@ import io.github.shaoxianshi.health.ui.components.HealthCard
 import io.github.shaoxianshi.health.ui.components.PageHeader
 import io.github.shaoxianshi.health.ui.components.Pill
 import io.github.shaoxianshi.health.ui.components.SectionHeader
+import io.github.shaoxianshi.health.ui.components.StatGrid
 import io.github.shaoxianshi.health.ui.components.SyncErrorBanner
+import io.github.shaoxianshi.health.ui.components.sleepDetailStats
 import io.github.shaoxianshi.health.ui.sports.activityColor
 import io.github.shaoxianshi.health.ui.sports.activityIcon
 import io.github.shaoxianshi.health.ui.theme.MetricColors
@@ -73,6 +79,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.ceil
 
@@ -80,6 +87,17 @@ private val DeepSleepColor = Color(0xFF4F5BC4)
 private val LightSleepColor = Color(0xFF9AA6EE)
 private val RemSleepColor = Color(0xFF56C4D6)
 private val AwakeSleepColor = Color(0xFFE0AE4A)
+
+// 与 Gallery Android 一致：用固定 epoch 把月份映射成 Pager 页码，
+// 这样箭头按钮、左右滑动和「今天」都落在同一套可恢复的页码上。
+private val MONTH_EPOCH: YearMonth = YearMonth.of(1900, 1)
+private const val MONTH_PAGE_COUNT = 4_800
+
+internal fun monthAtPage(page: Int): YearMonth = MONTH_EPOCH.plusMonths(page.toLong())
+
+internal fun pageOfMonth(month: YearMonth): Int =
+    ChronoUnit.MONTHS.between(MONTH_EPOCH, month).toInt()
+        .coerceIn(0, MONTH_PAGE_COUNT - 1)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -204,26 +222,45 @@ private fun MonthGrid(
     onShowMonth: (YearMonth) -> Unit,
     onGoToToday: () -> Unit,
 ) {
-    val firstDay = snapshot.profile?.firstDayOfWeek ?: DayOfWeek.MONDAY
-    val weekdays = (0..6).map { offset ->
-        DayOfWeek.of(((firstDay.value - 1 + offset) % 7) + 1)
-    }
-    val firstOfMonth = visibleMonth.atDay(1)
-    val leadingBlanks = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
-    val dayCount = visibleMonth.lengthOfMonth()
-    val rowCount = ceil((leadingBlanks + dayCount) / 7.0).toInt()
     val currentMonth = YearMonth.from(today)
+    val pagerState = rememberPagerState(
+        initialPage = pageOfMonth(visibleMonth),
+        pageCount = { pageOfMonth(currentMonth) + 1 },
+    )
+
+    // 外部切换月份（箭头 / 回到今天）时让 Pager 平滑跟过去。
+    LaunchedEffect(visibleMonth) {
+        val target = pageOfMonth(visibleMonth)
+        if (pagerState.settledPage != target) {
+            pagerState.animateScrollToPage(target)
+        }
+    }
+
+    // 滑动翻页真正落定后才通知 ViewModel，拖动不足阈值回弹时不触发加载。
+    LaunchedEffect(pagerState.settledPage) {
+        val settledMonth = monthAtPage(pagerState.settledPage)
+        if (settledMonth != visibleMonth) {
+            onShowMonth(settledMonth)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { onShowMonth(visibleMonth.minusMonths(1)) }) {
+            IconButton(
+                onClick = { onShowMonth(visibleMonth.minusMonths(1)) },
+                enabled = visibleMonth.isAfter(MONTH_EPOCH),
+            ) {
                 Icon(
                     imageVector = Icons.Default.ChevronLeft,
                     contentDescription = "上个月",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (visibleMonth.isAfter(MONTH_EPOCH)) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                    },
                 )
             }
             Text(
@@ -256,6 +293,52 @@ private fun MonthGrid(
             }
         }
         Spacer(Modifier.height(4.dp))
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val month = monthAtPage(page)
+            MonthPage(
+                snapshot = snapshot,
+                today = today,
+                month = month,
+                selectedDate = selectedDate.takeIf { month == visibleMonth },
+                onSelectDate = onSelectDate,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MonthLegendIcon(Icons.AutoMirrored.Filled.DirectionsWalk, MetricColors.steps, "有运动")
+            Spacer(Modifier.width(18.dp))
+            MonthLegendIcon(Icons.Default.Bedtime, MetricColors.sleep, "有睡眠")
+            Spacer(Modifier.width(18.dp))
+            MonthLegendIcon(Icons.Default.BatteryChargingFull, MetricColors.bodyBattery, "有身体电量")
+        }
+    }
+}
+
+@Composable
+private fun MonthPage(
+    snapshot: HealthSnapshot,
+    today: LocalDate,
+    month: YearMonth,
+    selectedDate: LocalDate?,
+    onSelectDate: (LocalDate) -> Unit,
+) {
+    val firstDay = snapshot.profile?.firstDayOfWeek ?: DayOfWeek.MONDAY
+    val weekdays = (0..6).map { offset ->
+        DayOfWeek.of(((firstDay.value - 1 + offset) % 7) + 1)
+    }
+    val firstOfMonth = month.atDay(1)
+    val leadingBlanks = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
+    val dayCount = month.lengthOfMonth()
+    val rowCount = ceil((leadingBlanks + dayCount) / 7.0).toInt()
+
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -281,7 +364,7 @@ private fun MonthGrid(
                         val cellIndex = row * 7 + column
                         val dayNumber = cellIndex - leadingBlanks + 1
                         if (dayNumber in 1..dayCount) {
-                            val date = visibleMonth.atDay(dayNumber)
+                            val date = month.atDay(dayNumber)
                             val daily = snapshot.dailyOn(date)
                             val sleep = snapshot.sleepOn(date)
                             val hrv = snapshot.hrvOn(date)
@@ -306,18 +389,6 @@ private fun MonthGrid(
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MonthLegendIcon(Icons.AutoMirrored.Filled.DirectionsWalk, MetricColors.steps, "有运动")
-            Spacer(Modifier.width(18.dp))
-            MonthLegendIcon(Icons.Default.Bedtime, MetricColors.sleep, "有睡眠")
-            Spacer(Modifier.width(18.dp))
-            MonthLegendIcon(Icons.Default.BatteryChargingFull, MetricColors.bodyBattery, "有身体电量")
         }
     }
 }
@@ -602,6 +673,13 @@ private fun DaySleepCard(sleep: SleepRecord) {
             StageLegend("浅睡", sleep.lightMinutes, LightSleepColor, Modifier.weight(1f))
             StageLegend("REM", sleep.remMinutes, RemSleepColor, Modifier.weight(1f))
             StageLegend("清醒", sleep.awakeMinutes, AwakeSleepColor, Modifier.weight(1f))
+        }
+        val detailStats = sleepDetailStats(sleep)
+        if (detailStats.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(12.dp))
+            StatGrid(items = detailStats, modifier = Modifier.fillMaxWidth())
         }
     }
 }
