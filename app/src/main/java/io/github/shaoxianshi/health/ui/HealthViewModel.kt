@@ -54,6 +54,7 @@ class HealthViewModel(
 
     private val syncMutex = Mutex()
     private val pendingHeartRateDates = mutableSetOf<LocalDate>()
+    private val pendingHrvDates = mutableSetOf<LocalDate>()
     private val pendingTrackActivityIds = mutableSetOf<Long>()
     private var lastRequestedRange: DateRange? = null
 
@@ -284,6 +285,31 @@ class HealthViewModel(
                 }
             } finally {
                 pendingHeartRateDates.remove(date)
+            }
+        }
+    }
+
+    /** 指标详情里切换到某个历史日期时，按需补拉那晚的 HRV 采样曲线。 */
+    fun ensureHrvSeries(date: LocalDate) {
+        val current = _state.value
+        if (current.stage != AppStage.Ready) return
+        val snapshot = current.snapshot ?: return
+        if (snapshot.hrvSeriesOn(date) != null) return
+        if (!pendingHrvDates.add(date)) return
+        viewModelScope.launch {
+            try {
+                syncMutex.withLock {
+                    val latest = _state.value.snapshot ?: return@withLock
+                    if (latest.hrvSeriesOn(date) != null) return@withLock
+                    val updated = repository.loadHrvSeries(latest, date)
+                    if (updated !== latest) {
+                        _state.update { state ->
+                            if (state.snapshot == null) state else state.copy(snapshot = updated)
+                        }
+                    }
+                }
+            } finally {
+                pendingHrvDates.remove(date)
             }
         }
     }

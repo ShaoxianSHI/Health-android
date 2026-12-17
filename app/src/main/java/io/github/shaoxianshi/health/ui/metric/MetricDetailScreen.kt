@@ -3,6 +3,8 @@ package io.github.shaoxianshi.health.ui.metric
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +48,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -78,6 +81,7 @@ import io.github.shaoxianshi.health.ui.theme.stressLabel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private data class TrendPoint(val date: LocalDate, val value: Double?)
@@ -96,6 +100,7 @@ fun MetricDetailScreen(
     kind: MetricKind,
     onBack: () -> Unit,
     onRequestHeartRate: (LocalDate) -> Unit,
+    onRequestHrv: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tint = metricColor(kind)
@@ -130,6 +135,9 @@ fun MetricDetailScreen(
     LaunchedEffect(kind, selectedDate) {
         if (kind == MetricKind.RestingHeartRate && snapshot.heartRateOn(selectedDate) == null) {
             onRequestHeartRate(selectedDate)
+        }
+        if (kind == MetricKind.Hrv && snapshot.hrvSeriesOn(selectedDate) == null) {
+            onRequestHrv(selectedDate)
         }
     }
 
@@ -504,6 +512,9 @@ private fun HeartRateCurveCard(
             if (minBpm != null && maxBpm != null) append("，最低 $minBpm，最高 $maxBpm bpm")
         },
         gapMs = HEART_RATE_GAP_MS,
+        zone = zone,
+        interactive = true,
+        interactiveUnit = "bpm",
     )
 }
 
@@ -542,6 +553,7 @@ private fun SpO2CurveCard(
             }
         },
         gapMs = HOURLY_GAP_MS,
+        zone = zone,
     )
 }
 
@@ -590,6 +602,9 @@ private fun HrvCurveCard(
             if (values.isNotEmpty()) append("，最低 ${values.min()}，最高 ${values.max()} ms")
         },
         gapMs = HOURLY_GAP_MS,
+        zone = zone,
+        interactive = true,
+        interactiveUnit = "ms",
     )
 }
 
@@ -604,12 +619,26 @@ private fun CurveChartCard(
     headerValue: String?,
     emptyText: String,
     description: String,
+    zone: ZoneId,
     fixedMin: Float? = null,
     fixedMax: Float? = null,
     gapMs: Long = HOURLY_GAP_MS,
+    interactive: Boolean = false,
+    interactiveUnit: String = "",
+    interactiveFormatter: (Float) -> String = { it.roundToInt().toString() },
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val emptyColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    val sortedSamples = remember(samples) { samples.sortedBy { it.timestampMillis } }
+    var activeSample by remember(samples) { mutableStateOf<CurveSample?>(null) }
+    val active = if (interactive) activeSample else null
+    val activeHeader = active?.let { sample ->
+        val time = formatClock(Instant.ofEpochMilli(sample.timestampMillis).atZone(zone).toLocalDateTime())
+        "$time · ${interactiveFormatter(sample.value)} $interactiveUnit"
+    }
+    val shownHeader = activeHeader ?: headerValue
+
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(16.dp),
@@ -621,11 +650,11 @@ private fun CurveChartCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            if (headerValue != null) {
+            if (shownHeader != null) {
                 Text(
-                    text = headerValue,
+                    text = shownHeader,
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (active != null) color else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -645,15 +674,49 @@ private fun CurveChartCard(
                 )
             }
         } else {
-            Canvas(
-                modifier = Modifier
+            val chartModifier = if (interactive) {
+                Modifier
                     .fillMaxWidth()
                     .height(140.dp)
-                    .semantics { contentDescription = description },
-            ) {
+                    .semantics { contentDescription = description }
+                    .pointerInput(sortedSamples, xStartMillis, xEndMillis) {
+                        val width = size.width.toFloat()
+                        if (width <= 0f) return@pointerInput
+                        val duration = (xEndMillis - xStartMillis).coerceAtLeast(1L).toFloat()
+                        fun sampleAt(x: Float): CurveSample? {
+                            val targetTime = xStartMillis +
+                                (x.coerceIn(0f, width) / width) * duration
+                            return sortedSamples.minByOrNull {
+                                abs(it.timestampMillis - targetTime)
+                            }
+                        }
+                        try {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                activeSample = sampleAt(down.position.x)
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    activeSample = sampleAt(change.position.x)
+                                    change.consume()
+                                }
+                                activeSample = null
+                            }
+                        } finally {
+                            activeSample = null
+                        }
+                    }
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .semantics { contentDescription = description }
+            }
+            Canvas(modifier = chartModifier) {
                 val duration = (xEndMillis - xStartMillis).coerceAtLeast(1L).toFloat()
-                val rawMin = samples.minOf { it.value }
-                val rawMax = samples.maxOf { it.value }
+                val rawMin = sortedSamples.minOf { it.value }
+                val rawMax = sortedSamples.maxOf { it.value }
                 val spread = (rawMax - rawMin).coerceAtLeast(1f)
                 val minValue = fixedMin ?: (rawMin - spread * 0.12f)
                 val maxValue = fixedMax ?: (rawMax + spread * 0.12f)
@@ -669,8 +732,7 @@ private fun CurveChartCard(
                         strokeWidth = 1.dp.toPx(),
                     )
                 }
-                val sorted = samples.sortedBy { it.timestampMillis }
-                val points = sorted.map { sample ->
+                val points = sortedSamples.map { sample ->
                     val xFraction = ((sample.timestampMillis - xStartMillis).toFloat() / duration)
                         .coerceIn(0f, 1f)
                     val yFraction = ((sample.value - minValue) / span).coerceIn(0f, 1f)
@@ -680,8 +742,8 @@ private fun CurveChartCard(
                     )
                 }
                 val strokeWidth = 2.dp.toPx()
-                for (index in 1 until sorted.size) {
-                    val gap = sorted[index].timestampMillis - sorted[index - 1].timestampMillis
+                for (index in 1 until sortedSamples.size) {
+                    val gap = sortedSamples[index].timestampMillis - sortedSamples[index - 1].timestampMillis
                     if (gap <= gapMs) {
                         drawLine(
                             color = color,
@@ -694,6 +756,32 @@ private fun CurveChartCard(
                 }
                 if (points.size == 1) {
                     drawCircle(color = color, radius = 3.dp.toPx(), center = points.first())
+                }
+                val activeIndex = active?.let { sample ->
+                    sortedSamples.indexOfFirst { it.timestampMillis == sample.timestampMillis }
+                } ?: -1
+                if (activeIndex in points.indices) {
+                    val activePoint = points[activeIndex]
+                    drawLine(
+                        color = color.copy(alpha = 0.65f),
+                        start = Offset(activePoint.x, 0f),
+                        end = Offset(activePoint.x, size.height),
+                        strokeWidth = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            intervals = floatArrayOf(5.dp.toPx(), 4.dp.toPx()),
+                            0f,
+                        ),
+                    )
+                    drawCircle(
+                        color = surfaceColor,
+                        radius = 5.dp.toPx(),
+                        center = activePoint,
+                    )
+                    drawCircle(
+                        color = color,
+                        radius = 3.dp.toPx(),
+                        center = activePoint,
+                    )
                 }
             }
             Spacer(Modifier.height(6.dp))

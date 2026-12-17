@@ -192,6 +192,7 @@ private fun ReadyContent(state: HealthUiState, viewModel: HealthViewModel) {
                     kind = state.openMetric,
                     onBack = viewModel::closeMetric,
                     onRequestHeartRate = viewModel::ensureHeartRateSeries,
+                    onRequestHrv = viewModel::ensureHrvSeries,
                 )
             }
 

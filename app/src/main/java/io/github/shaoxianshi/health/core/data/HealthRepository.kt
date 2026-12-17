@@ -11,6 +11,7 @@ import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.core.model.DateRange
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
 import io.github.shaoxianshi.health.core.model.HeartRateSeries
+import io.github.shaoxianshi.health.core.model.HrvSeries
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -136,7 +137,11 @@ class HealthRepository(
                 keepFrom = today.minusDays(HEART_RATE_KEEP_DAYS),
             ),
             spo2Series = spo2Series?.let { listOf(it) } ?: base.spo2Series,
-            hrvSeries = hrvSeries?.let { listOf(it) } ?: base.hrvSeries,
+            hrvSeries = mergeHrvSeries(
+                existing = base.hrvSeries,
+                fetched = hrvSeries,
+                keepFrom = today.minusDays(HRV_KEEP_DAYS),
+            ),
             loadedRanges = ranges,
             loadedFrom = ranges.minOfOrNull { it.from },
             loadedTo = ranges.maxOfOrNull { it.to },
@@ -161,6 +166,23 @@ class HealthRepository(
                 existing = snapshot.heartRateSeries,
                 fetched = series,
                 keepFrom = date.minusDays(HEART_RATE_KEEP_DAYS),
+            ),
+        )
+        cache.write(updated)
+        return updated
+    }
+
+    /** 按需补拉某晚的 HRV 采样曲线并写入快照。 */
+    suspend fun loadHrvSeries(snapshot: HealthSnapshot, date: LocalDate): HealthSnapshot {
+        if (snapshot.hrvSeriesOn(date) != null) return snapshot
+        val series = optionalFetch { withToken { token -> api.fetchHrvSeries(token, date) } }
+            ?: return snapshot
+        if (series.samples.isEmpty()) return snapshot
+        val updated = snapshot.copy(
+            hrvSeries = mergeHrvSeries(
+                existing = snapshot.hrvSeries,
+                fetched = series,
+                keepFrom = date.minusDays(HRV_KEEP_DAYS),
             ),
         )
         cache.write(updated)
@@ -262,6 +284,7 @@ class HealthRepository(
         const val ACTIVITY_PAGE_SIZE = 100
         const val MAX_ACTIVITY_PAGES = 5
         const val HEART_RATE_KEEP_DAYS = 60L
+        const val HRV_KEEP_DAYS = 60L
 
         fun normalizeApiKey(raw: String): String = raw.filterNot { it.isWhitespace() }
     }
@@ -272,6 +295,19 @@ private fun mergeHeartRateSeries(
     fetched: HeartRateSeries?,
     keepFrom: LocalDate,
 ): List<HeartRateSeries> {
+    val merged = if (fetched != null) {
+        existing.filter { it.date != fetched.date } + fetched
+    } else {
+        existing
+    }
+    return merged.filter { !it.date.isBefore(keepFrom) }.sortedBy { it.date }
+}
+
+private fun mergeHrvSeries(
+    existing: List<HrvSeries>,
+    fetched: HrvSeries?,
+    keepFrom: LocalDate,
+): List<HrvSeries> {
     val merged = if (fetched != null) {
         existing.filter { it.date != fetched.date } + fetched
     } else {
