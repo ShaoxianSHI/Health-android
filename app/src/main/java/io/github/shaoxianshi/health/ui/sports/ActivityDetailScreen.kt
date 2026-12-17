@@ -23,15 +23,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material.icons.filled.Timelapse
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.ui.components.HealthCard
 import io.github.shaoxianshi.health.ui.components.LinearProgressBar
+import io.github.shaoxianshi.health.ui.components.Pill
 import io.github.shaoxianshi.health.ui.theme.MetricColors
 import io.github.shaoxianshi.health.ui.theme.activityTypeLabel
 import io.github.shaoxianshi.health.ui.theme.distanceUnit
@@ -168,6 +174,27 @@ private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (activity.isFavorite || activity.isPr) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (activity.isFavorite) {
+                            Pill(
+                                text = "收藏",
+                                icon = Icons.Default.Star,
+                                containerColor = MetricColors.intensity.copy(alpha = 0.14f),
+                                contentColor = MetricColors.intensity,
+                            )
+                        }
+                        if (activity.isPr) {
+                            Pill(
+                                text = "个人纪录",
+                                icon = Icons.Default.EmojiEvents,
+                                containerColor = MetricColors.steps.copy(alpha = 0.14f),
+                                contentColor = MetricColors.steps,
+                            )
+                        }
+                    }
+                }
             }
         }
         activity.locationName?.let { location ->
@@ -210,166 +237,220 @@ private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
     }
 }
 
-private fun buildStats(activity: ActivityRecord, imperial: Boolean): List<DetailStat> {
+private fun buildStats(activity: ActivityRecord, imperial: Boolean): List<DetailStat?> {
     val isFootSport = activity.typeKey in setOf(
         "running", "trail_running", "treadmill_running", "track_running",
         "walking", "hiking", "generic",
     )
-    return buildList {
-        if (activity.distanceMeters != null && activity.distanceMeters > 1.0) {
-            add(
-                DetailStat(
-                    icon = Icons.Default.Route,
-                    tint = MetricColors.distance,
-                    value = formatDecimal(distanceValue(activity.distanceMeters, imperial), 2),
-                    unit = distanceUnit(imperial),
-                    description = "距离",
-                ),
-            )
+    val singles = mutableListOf<DetailStat>()
+    val pairs = mutableListOf<Pair<DetailStat, DetailStat>>()
+
+    fun addPairOrSingles(first: DetailStat?, second: DetailStat?) {
+        if (first != null && second != null) {
+            pairs += first to second
+        } else {
+            first?.let { singles += it }
+            second?.let { singles += it }
         }
-        add(
+    }
+
+    // 时间类：两个时间成对放到第 2、3 列；三个时间时保留主要用时在第 1 列，
+    // 另外两个（移动用时、总经过时间）成对。
+    val durationStat = DetailStat(
+        icon = Icons.Default.Timer,
+        tint = MetricColors.neutral,
+        value = formatClockDuration(activity.durationSeconds),
+        description = "用时",
+    )
+    val movingStat = activity.movingSeconds?.takeIf { it > 0 }?.let {
+        if (activity.durationSeconds != null && kotlin.math.abs(it - activity.durationSeconds) > 30) {
             DetailStat(
-                icon = Icons.Default.Timer,
+                icon = Icons.Default.Timelapse,
                 tint = MetricColors.neutral,
-                value = formatClockDuration(activity.durationSeconds),
-                description = "用时",
-            ),
-        )
-        activity.movingSeconds?.takeIf { it > 0 }?.let {
-            if (activity.durationSeconds != null && kotlin.math.abs(it - activity.durationSeconds) > 30) {
-                add(
-                    DetailStat(
-                        icon = Icons.Default.Timer,
-                        tint = MetricColors.neutral,
-                        value = formatClockDuration(it),
-                        description = "移动用时",
-                    ),
-                )
-            }
-        }
-        activity.averageSpeedMps?.takeIf { it > 0 }?.let { speed ->
-            if (isFootSport) {
-                val full = formatPaceOrSpeed(activity.typeKey, speed, imperial)
-                val pieces = full.split(' ', limit = 2)
-                val unit = pieces.getOrNull(1) ?: if (imperial) "/mi" else "/km"
-                add(
-                    DetailStat(
-                        icon = Icons.Default.Speed,
-                        tint = MetricColors.respiration,
-                        value = pieces[0],
-                        unit = unit,
-                        description = "平均配速",
-                    ),
-                )
-            } else {
-                add(
-                    DetailStat(
-                        icon = Icons.Default.Speed,
-                        tint = MetricColors.respiration,
-                        value = formatDecimal(if (imperial) speed * 2.236936 else speed * 3.6, 1),
-                        unit = if (imperial) "mph" else "km/h",
-                        description = "平均速度",
-                    ),
-                )
-            }
-        }
-        activity.maxSpeedMps?.takeIf { it > 0 }?.let { speed ->
-            add(
-                DetailStat(
-                    icon = Icons.Default.Speed,
-                    tint = MetricColors.respiration,
-                    value = formatDecimal(if (imperial) speed * 2.236936 else speed * 3.6, 1),
-                    unit = if (imperial) "mph" else "km/h",
-                    description = "最高速度",
-                ),
+                value = formatClockDuration(it),
+                description = "移动用时",
             )
+        } else {
+            null
         }
-        add(
+    }
+    val elapsedStat = activity.elapsedSeconds?.takeIf { it > 0 }?.let {
+        val duration = activity.durationSeconds
+        if (duration == null || kotlin.math.abs(it - duration) > 30) {
             DetailStat(
-                icon = Icons.Default.FavoriteBorder,
-                tint = MetricColors.heart,
-                value = activity.averageHeartRate?.let { formatDecimal(it, 0) } ?: "—",
-                unit = if (activity.averageHeartRate != null) "bpm" else null,
-                description = "平均心率",
-            ),
+                icon = Icons.Default.Schedule,
+                tint = MetricColors.neutral,
+                value = formatClockDuration(it),
+                description = "总经过时间",
+            )
+        } else {
+            null
+        }
+    }
+    val timeStats = listOfNotNull(durationStat, movingStat, elapsedStat)
+    if (timeStats.size != 2) {
+        singles += durationStat
+    }
+    if (activity.distanceMeters != null && activity.distanceMeters > 1.0) {
+        singles += DetailStat(
+            icon = Icons.Default.Route,
+            tint = MetricColors.distance,
+            value = formatDecimal(distanceValue(activity.distanceMeters, imperial), 2),
+            unit = distanceUnit(imperial),
+            description = "距离",
         )
-        add(
+    }
+    when (timeStats.size) {
+        3 -> pairs += timeStats[1] to timeStats[2]
+        2 -> pairs += timeStats[0] to timeStats[1]
+        else -> Unit
+    }
+
+    // 速度类：平均速度/配速 + 最高速度。
+    val averageSpeedStat = activity.averageSpeedMps?.takeIf { it > 0 }?.let { speed ->
+        if (isFootSport) {
+            val full = formatPaceOrSpeed(activity.typeKey, speed, imperial)
+            val pieces = full.split(' ', limit = 2)
+            val unit = pieces.getOrNull(1) ?: if (imperial) "/mi" else "/km"
             DetailStat(
-                icon = Icons.Default.Favorite,
-                tint = MetricColors.heart,
-                value = activity.maxHeartRate?.let { formatDecimal(it, 0) } ?: "—",
-                unit = if (activity.maxHeartRate != null) "bpm" else null,
-                description = "最大心率",
-            ),
-        )
-        add(
+                icon = Icons.Default.Speed,
+                tint = MetricColors.respiration,
+                value = pieces[0],
+                unit = unit,
+                description = "平均配速",
+            )
+        } else {
             DetailStat(
-                icon = Icons.Default.LocalFireDepartment,
-                tint = MetricColors.calories,
-                value = activity.calories?.let { formatInt(it.roundToInt()) } ?: "—",
-                unit = if (activity.calories != null) "千卡" else null,
-                description = "热量",
-            ),
-        )
-        activity.trainingLoad?.let {
-            add(
-                DetailStat(
-                    icon = Icons.Default.Bolt,
-                    tint = MetricColors.intensity,
-                    value = formatDecimal(it, 0),
-                    description = "训练负荷",
-                ),
-            )
-        }
-        activity.elevationGainMeters?.takeIf { it > 0 }?.let {
-            add(
-                DetailStat(
-                    icon = Icons.Default.Terrain,
-                    tint = MetricColors.bodyBattery,
-                    value = formatInt(it.roundToInt()),
-                    unit = "米",
-                    description = "累计爬升",
-                ),
-            )
-        }
-        activity.cadence?.takeIf { it > 0 }?.let {
-            val cycling = activity.typeKey.contains("cycl")
-            add(
-                DetailStat(
-                    icon = Icons.AutoMirrored.Filled.DirectionsRun,
-                    tint = MetricColors.stress,
-                    value = formatDecimal(it, 0),
-                    unit = if (cycling) "rpm" else "步/分",
-                    description = if (cycling) "平均踏频" else "平均步频",
-                ),
-            )
-        }
-        activity.averagePowerWatts?.takeIf { it > 0 }?.let {
-            add(
-                DetailStat(
-                    icon = Icons.Default.Bolt,
-                    tint = MetricColors.intensity,
-                    value = formatInt(it.roundToInt()),
-                    unit = "瓦",
-                    description = "平均功率",
-                ),
-            )
-        }
-        activity.bodyBatteryDelta?.let {
-            add(
-                DetailStat(
-                    icon = Icons.Default.BatteryChargingFull,
-                    tint = MetricColors.bodyBattery,
-                    value = formatSignedInt(it),
-                    description = "身体电量影响",
-                ),
+                icon = Icons.Default.Speed,
+                tint = MetricColors.respiration,
+                value = formatDecimal(if (imperial) speed * 2.236936 else speed * 3.6, 1),
+                unit = if (imperial) "mph" else "km/h",
+                description = "平均速度",
             )
         }
     }
+    val maxSpeedStat = activity.maxSpeedMps?.takeIf { it > 0 }?.let { speed ->
+        DetailStat(
+            icon = Icons.AutoMirrored.Filled.TrendingUp,
+            tint = MetricColors.respiration,
+            value = formatDecimal(if (imperial) speed * 2.236936 else speed * 3.6, 1),
+            unit = if (imperial) "mph" else "km/h",
+            description = "最高速度",
+        )
+    }
+    addPairOrSingles(averageSpeedStat, maxSpeedStat)
+
+    // 心率类：平均心率 + 最大心率固定成对。
+    pairs += DetailStat(
+        icon = Icons.Default.FavoriteBorder,
+        tint = MetricColors.heart,
+        value = activity.averageHeartRate?.let { formatDecimal(it, 0) } ?: "—",
+        unit = if (activity.averageHeartRate != null) "bpm" else null,
+        description = "平均心率",
+    ) to DetailStat(
+        icon = Icons.Default.Favorite,
+        tint = MetricColors.heart,
+        value = activity.maxHeartRate?.let { formatDecimal(it, 0) } ?: "—",
+        unit = if (activity.maxHeartRate != null) "bpm" else null,
+        description = "最大心率",
+    )
+
+    singles += DetailStat(
+        icon = Icons.Default.LocalFireDepartment,
+        tint = MetricColors.calories,
+        value = activity.calories?.let { formatInt(it.roundToInt()) } ?: "—",
+        unit = if (activity.calories != null) "千卡" else null,
+        description = "热量",
+    )
+    activity.trainingLoad?.let {
+        singles += DetailStat(
+            icon = Icons.Default.Bolt,
+            tint = MetricColors.intensity,
+            value = formatDecimal(it, 0),
+            description = "训练负荷",
+        )
+    }
+
+    // 海拔类：累计爬升 + 累计下降。
+    val elevationGainStat = activity.elevationGainMeters?.takeIf { it > 0 }?.let {
+        DetailStat(
+            icon = Icons.Default.Terrain,
+            tint = MetricColors.bodyBattery,
+            value = formatInt(it.roundToInt()),
+            unit = "米",
+            description = "累计爬升",
+        )
+    }
+    val elevationLossStat = activity.elevationLossMeters?.takeIf { it > 0 }?.let {
+        DetailStat(
+            icon = Icons.Default.Terrain,
+            tint = MetricColors.distance,
+            value = formatInt(it.roundToInt()),
+            unit = "米",
+            description = "累计下降",
+        )
+    }
+    addPairOrSingles(elevationGainStat, elevationLossStat)
+
+    activity.cadence?.takeIf { it > 0 }?.let {
+        val cycling = activity.typeKey.contains("cycl")
+        singles += DetailStat(
+            icon = Icons.AutoMirrored.Filled.DirectionsRun,
+            tint = MetricColors.stress,
+            value = formatDecimal(it, 0),
+            unit = if (cycling) "rpm" else "步/分",
+            description = if (cycling) "平均踏频" else "平均步频",
+        )
+    }
+
+    // 功率类：平均功率 + 标准化功率。
+    val averagePowerStat = activity.averagePowerWatts?.takeIf { it > 0 }?.let {
+        DetailStat(
+            icon = Icons.Default.Bolt,
+            tint = MetricColors.intensity,
+            value = formatInt(it.roundToInt()),
+            unit = "瓦",
+            description = "平均功率",
+        )
+    }
+    val normalizedPowerStat = activity.normalizedPowerWatts?.takeIf { it > 0 }?.let {
+        DetailStat(
+            icon = Icons.Default.Bolt,
+            tint = MetricColors.intensity,
+            value = formatInt(it.roundToInt()),
+            unit = "瓦",
+            description = "标准化功率",
+        )
+    }
+    addPairOrSingles(averagePowerStat, normalizedPowerStat)
+
+    activity.bodyBatteryDelta?.let {
+        singles += DetailStat(
+            icon = Icons.Default.BatteryChargingFull,
+            tint = MetricColors.bodyBattery,
+            value = formatSignedInt(it),
+            description = "身体电量影响",
+        )
+    }
+
+    // 每行固定 [单独指标, 配对指标1, 配对指标2]；没有单独指标时第一列留空。
+    val result = mutableListOf<DetailStat?>()
+    var singleIndex = 0
+    for ((first, second) in pairs) {
+        result += singles.getOrNull(singleIndex)
+        singleIndex += 1
+        result += first
+        result += second
+    }
+    while (singleIndex < singles.size) {
+        result += singles[singleIndex]
+        singleIndex += 1
+    }
+    return result
 }
 
 @Composable
-private fun CoreMetricsCard(stats: List<DetailStat>) {
+private fun CoreMetricsCard(stats: List<DetailStat?>) {
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(16.dp),
@@ -378,7 +459,11 @@ private fun CoreMetricsCard(stats: List<DetailStat>) {
             stats.chunked(3).forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth()) {
                     row.forEach { stat ->
-                        DetailStatView(stat = stat, modifier = Modifier.weight(1f))
+                        if (stat != null) {
+                            DetailStatView(stat = stat, modifier = Modifier.weight(1f))
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                     repeat(3 - row.size) {
                         Spacer(modifier = Modifier.weight(1f))

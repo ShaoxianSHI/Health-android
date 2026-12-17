@@ -20,9 +20,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -322,6 +324,24 @@ private fun ActivityCard(
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (activity.isFavorite) {
+                Icon(
+                    imageVector = Icons.Default.Star,
+                    contentDescription = "已收藏",
+                    tint = MetricColors.intensity,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(3.dp))
+            }
+            if (activity.isPr) {
+                Icon(
+                    imageVector = Icons.Default.EmojiEvents,
+                    contentDescription = "个人纪录",
+                    tint = MetricColors.steps,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(3.dp))
             }
             Icon(
                 imageVector = Icons.Default.ChevronRight,
