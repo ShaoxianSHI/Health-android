@@ -111,6 +111,9 @@ class HealthRepository(
         }
 
         val ranges = mergeRanges(base.loadedRanges, DateRange(from, to))
+        val cachedTracks = base.activities
+            .filter { it.routePoints.isNotEmpty() }
+            .associate { it.id to it.routePoints }
         val merged = HealthSnapshot(
             profile = profile,
             daily = (base.daily.filterOutRange(from, to) { it.date } + daily).distinctBy { it.date }.sortedBy { it.date },
@@ -118,6 +121,14 @@ class HealthRepository(
             hrv = (base.hrv.filterOutRange(from, to) { it.date } + hrv).distinctBy { it.date }.sortedBy { it.date },
             activities = (base.activities.filterOutRange(from, to) { it.date } + activities)
                 .distinctBy { it.id }
+                .map { activity ->
+                    val cachedTrack = cachedTracks[activity.id].orEmpty()
+                    if (activity.routePoints.isEmpty() && cachedTrack.isNotEmpty()) {
+                        activity.copy(routePoints = cachedTrack)
+                    } else {
+                        activity
+                    }
+                }
                 .sortedByDescending { it.start },
             heartRateSeries = mergeHeartRateSeries(
                 existing = base.heartRateSeries,
@@ -151,6 +162,22 @@ class HealthRepository(
                 fetched = series,
                 keepFrom = date.minusDays(HEART_RATE_KEEP_DAYS),
             ),
+        )
+        cache.write(updated)
+        return updated
+    }
+
+    /** 按需补拉某次运动的 GPS 轨迹并写入快照。 */
+    suspend fun loadActivityTrack(snapshot: HealthSnapshot, activityId: Long): HealthSnapshot {
+        val activity = snapshot.activity(activityId) ?: return snapshot
+        if (activity.routePoints.isNotEmpty()) return snapshot
+        val points = optionalFetch { withToken { token -> api.fetchActivityTrack(token, activityId) } }
+            ?: return snapshot
+        if (points.isEmpty()) return snapshot
+        val updated = snapshot.copy(
+            activities = snapshot.activities.map { item ->
+                if (item.id == activityId) item.copy(routePoints = points) else item
+            },
         )
         cache.write(updated)
         return updated

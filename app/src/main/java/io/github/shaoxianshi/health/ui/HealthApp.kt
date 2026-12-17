@@ -205,6 +205,7 @@ private fun ReadyContent(state: HealthUiState, viewModel: HealthViewModel) {
                         activity = activity,
                         imperial = snapshot.profile?.usesImperialUnits ?: false,
                         onBack = viewModel::closeActivity,
+                        onRequestTrack = viewModel::ensureActivityTrack,
                     )
                 }
             }

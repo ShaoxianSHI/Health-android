@@ -1,6 +1,7 @@
 package io.github.shaoxianshi.health.core.data.garmin
 
 import io.github.shaoxianshi.health.core.model.BodyBatterySummary
+import io.github.shaoxianshi.health.core.model.GeoPoint
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
 import io.github.shaoxianshi.health.core.model.UserProfile
 import io.github.shaoxianshi.health.core.data.cache.SnapshotCodec
@@ -203,12 +204,19 @@ class GarminParserTest {
             locale = "zh_CN",
             firstDayOfWeek = DayOfWeek.SUNDAY,
         )
+        val track = listOf(
+            GeoPoint(latitude = 22.5431, longitude = 114.0579),
+            GeoPoint(latitude = 22.5435, longitude = 114.0585),
+        )
+        val activities = GarminParser.parseActivities(fixture("activities.json")).map { activity ->
+            if (activity.id == 900002L) activity.copy(routePoints = track) else activity
+        }
         val snapshot = HealthSnapshot(
             profile = profile,
             daily = GarminParser.parseDailySummaries(fixture("summaries.json")),
             sleep = GarminParser.parseSleep(fixture("sleep.json")),
             hrv = GarminParser.parseHrv(fixture("hrv.json")),
-            activities = GarminParser.parseActivities(fixture("activities.json")),
+            activities = activities,
             heartRateSeries = listOf(
                 GarminParser.parseHeartRateSeries(
                     fixture("heart_rate.json"),

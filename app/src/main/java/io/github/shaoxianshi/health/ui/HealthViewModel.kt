@@ -54,6 +54,7 @@ class HealthViewModel(
 
     private val syncMutex = Mutex()
     private val pendingHeartRateDates = mutableSetOf<LocalDate>()
+    private val pendingTrackActivityIds = mutableSetOf<Long>()
     private var lastRequestedRange: DateRange? = null
 
     init {
@@ -310,6 +311,33 @@ class HealthViewModel(
         if (from.isAfter(to)) return
         if (snapshot != null && snapshot.covers(from, to)) return
         requestSync(snapshot, DateRange(from, to), showLoadingIfEmpty = false)
+    }
+
+    /** 打开运动详情时按需拉取该次运动的 GPS 轨迹。 */
+    fun ensureActivityTrack(activityId: Long) {
+        val current = _state.value
+        if (current.stage != AppStage.Ready) return
+        val snapshot = current.snapshot ?: return
+        val activity = snapshot.activity(activityId) ?: return
+        if (activity.routePoints.isNotEmpty() || !activity.hasStartCoordinates) return
+        if (!pendingTrackActivityIds.add(activityId)) return
+        viewModelScope.launch {
+            try {
+                syncMutex.withLock {
+                    val latest = _state.value.snapshot ?: return@withLock
+                    val latestActivity = latest.activity(activityId) ?: return@withLock
+                    if (latestActivity.routePoints.isNotEmpty()) return@withLock
+                    val updated = repository.loadActivityTrack(latest, activityId)
+                    if (updated !== latest) {
+                        _state.update { state ->
+                            if (state.snapshot == null) state else state.copy(snapshot = updated)
+                        }
+                    }
+                }
+            } finally {
+                pendingTrackActivityIds.remove(activityId)
+            }
+        }
     }
 
     fun goToToday() {

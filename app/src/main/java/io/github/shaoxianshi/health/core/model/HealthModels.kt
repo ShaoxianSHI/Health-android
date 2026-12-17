@@ -132,6 +132,11 @@ data class HrvBaseline(
     val balancedHigh: Int?,
 )
 
+data class GeoPoint(
+    val latitude: Double,
+    val longitude: Double,
+)
+
 data class ActivityRecord(
     val id: Long,
     val name: String,
@@ -163,6 +168,7 @@ data class ActivityRecord(
     val locationName: String? = null,
     val isFavorite: Boolean = false,
     val isPr: Boolean = false,
+    val routePoints: List<GeoPoint> = emptyList(),
 ) {
     val date: LocalDate get() = start.toLocalDate()
 

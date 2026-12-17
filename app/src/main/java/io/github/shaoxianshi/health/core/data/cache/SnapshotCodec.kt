@@ -4,6 +4,7 @@ import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.core.model.BodyBatterySummary
 import io.github.shaoxianshi.health.core.model.DailyHealth
 import io.github.shaoxianshi.health.core.model.DateRange
+import io.github.shaoxianshi.health.core.model.GeoPoint
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
 import io.github.shaoxianshi.health.core.model.HeartRateSample
 import io.github.shaoxianshi.health.core.model.HeartRateSeries
@@ -27,7 +28,7 @@ import java.time.LocalDateTime
  * 等历史范围扩展到一年以上、需要按天分页查询时再迁移到 Room（见设计文档）。
  */
 object SnapshotCodec {
-    private const val VERSION = 4
+    private const val VERSION = 5
 
     fun encode(snapshot: HealthSnapshot): String {
         return JSONObject().apply {
@@ -274,6 +275,16 @@ object SnapshotCodec {
         putOpt("locationName", item.locationName)
         put("isFavorite", item.isFavorite)
         put("isPr", item.isPr)
+        if (item.routePoints.isNotEmpty()) {
+            put(
+                "routePoints",
+                JSONArray().apply {
+                    item.routePoints.forEach { point ->
+                        put(JSONArray().put(point.latitude).put(point.longitude))
+                    }
+                },
+            )
+        }
     }
 
     private fun decodeActivity(json: JSONObject): ActivityRecord? {
@@ -312,6 +323,19 @@ object SnapshotCodec {
             locationName = json.optStringOrNull("locationName"),
             isFavorite = json.optBoolean("isFavorite", false),
             isPr = json.optBoolean("isPr", false),
+            routePoints = json.optJSONArray("routePoints")?.let { array ->
+                buildList {
+                    for (i in 0 until array.length()) {
+                        val pair = array.optJSONArray(i) ?: continue
+                        if (pair.length() < 2) continue
+                        val lat = pair.optDouble(0)
+                        val lon = pair.optDouble(1)
+                        if (lat.isFinite() && lon.isFinite()) {
+                            add(GeoPoint(latitude = lat, longitude = lon))
+                        }
+                    }
+                }
+            }.orEmpty(),
         )
     }
 

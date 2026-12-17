@@ -1,6 +1,7 @@
 package io.github.shaoxianshi.health.ui.sports
 
 import android.widget.Toast
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,10 +46,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import io.github.shaoxianshi.health.core.data.places.MapLauncher
 import io.github.shaoxianshi.health.core.data.places.MapTarget
 import io.github.shaoxianshi.health.core.model.ActivityRecord
+import io.github.shaoxianshi.health.core.model.GeoPoint
 import io.github.shaoxianshi.health.ui.components.HealthCard
 import io.github.shaoxianshi.health.ui.components.LinearProgressBar
 import io.github.shaoxianshi.health.ui.components.Pill
@@ -77,6 +82,9 @@ import io.github.shaoxianshi.health.ui.theme.formatPaceOrSpeed
 import io.github.shaoxianshi.health.ui.theme.formatSignedInt
 import io.github.shaoxianshi.health.ui.theme.trainingEffectLabel
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private data class DetailStat(
@@ -92,8 +100,14 @@ fun ActivityDetailScreen(
     activity: ActivityRecord,
     imperial: Boolean,
     onBack: () -> Unit,
+    onRequestTrack: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    LaunchedEffect(activity.id) {
+        if (activity.hasStartCoordinates && activity.routePoints.isEmpty()) {
+            onRequestTrack(activity.id)
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -254,21 +268,86 @@ private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
         }
         if (activity.distanceMeters != null && activity.distanceMeters > 1.0) {
             Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = formatDecimal(distanceValue(activity.distanceMeters, imperial), 2),
-                    style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    lineHeight = 42.sp,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = distanceUnit(imperial),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 5.dp),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        text = formatDecimal(distanceValue(activity.distanceMeters, imperial), 2),
+                        style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        lineHeight = 42.sp,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = distanceUnit(imperial),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 5.dp),
+                    )
+                }
+                if (activity.routePoints.isNotEmpty()) {
+                    Spacer(Modifier.width(12.dp))
+                    ActivityRoutePreview(
+                        points = activity.routePoints,
+                        color = tint,
+                        modifier = Modifier
+                            .width(76.dp)
+                            .height(46.dp),
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun ActivityRoutePreview(
+    points: List<GeoPoint>,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.semantics { contentDescription = "GPS 轨迹" }) {
+        val latMin = points.minOf { it.latitude }
+        val latMax = points.maxOf { it.latitude }
+        val lonMin = points.minOf { it.longitude }
+        val lonMax = points.maxOf { it.longitude }
+        val meanLatRadians = ((latMin + latMax) / 2.0) * PI / 180.0
+        val lonScale = cos(meanLatRadians).coerceAtLeast(0.1)
+        val xSpan = (lonMax - lonMin) * lonScale
+        val ySpan = latMax - latMin
+        val maxSpan = maxOf(xSpan, ySpan).takeIf { it > 1e-9 } ?: 1e-9
+        val padding = 4.dp.toPx()
+        val usableWidth = (size.width - padding * 2).coerceAtLeast(1f)
+        val usableHeight = (size.height - padding * 2).coerceAtLeast(1f)
+        val scale = min(usableWidth / maxSpan, usableHeight / maxSpan)
+        val drawWidth = xSpan * scale
+        val drawHeight = ySpan * scale
+        val offsetX = padding + (usableWidth - drawWidth) / 2f
+        val offsetY = padding + (usableHeight - drawHeight) / 2f
+        val mapped = points.map { point ->
+            Offset(
+                x = (offsetX + (point.longitude - lonMin) * lonScale * scale).toFloat(),
+                y = (offsetY + (latMax - point.latitude) * scale).toFloat(),
+            )
+        }
+        val strokeWidth = 2.dp.toPx()
+        for (index in 1 until mapped.size) {
+            drawLine(
+                color = color,
+                start = mapped[index - 1],
+                end = mapped[index],
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+        }
+        drawCircle(color = color, radius = 2.5.dp.toPx(), center = mapped.first())
+        if (mapped.size > 1) {
+            drawCircle(color = color, radius = 2.dp.toPx(), center = mapped.last())
         }
     }
 }

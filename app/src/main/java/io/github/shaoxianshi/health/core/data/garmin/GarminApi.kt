@@ -2,6 +2,7 @@ package io.github.shaoxianshi.health.core.data.garmin
 
 import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.core.model.DailyHealth
+import io.github.shaoxianshi.health.core.model.GeoPoint
 import io.github.shaoxianshi.health.core.model.HeartRateSeries
 import io.github.shaoxianshi.health.core.model.HrvRecord
 import io.github.shaoxianshi.health.core.model.HrvSeries
@@ -149,8 +150,50 @@ class GarminApi(
         GarminParser.parseHrvSeries(json, date)
     }
 
+    /** 下载运动 FIT 压缩包并解析 GPS 轨迹（服务端降采样）。 */
+    suspend fun fetchActivityTrack(token: String, activityId: Long): List<GeoPoint> = parse("activity track") {
+        val bytes = getBytes("/download-service/files/activity/$activityId", token)
+        FitTrackParser.parseActivityFile(bytes)
+    }
+
     private suspend fun getJson(path: String, token: String): String = withContext(Dispatchers.IO) {
         request(path, "GET", "Bearer $token", tokenRequest = false)
+    }
+
+    private suspend fun getBytes(path: String, token: String): ByteArray = withContext(Dispatchers.IO) {
+        requestBytes(path, "Bearer $token")
+    }
+
+    private fun requestBytes(path: String, authorization: String): ByteArray {
+        val url = URL(baseUrl.trimEnd('/') + path)
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                instanceFollowRedirects = false
+                useCaches = false
+                setRequestProperty("Authorization", authorization)
+                setRequestProperty("Accept", "*/*")
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            val code = connection.responseCode
+            if (code in 200..299) {
+                return connection.inputStream.use { it.readBytes() }
+            }
+            connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                val buffer = CharArray(4096)
+                reader.read(buffer)
+            }
+            throw mapHttpError(code, tokenRequest = false)
+        } catch (e: GarminApiException) {
+            throw e
+        } catch (e: IOException) {
+            throw GarminApiException(GarminApiException.Kind.Network, cause = e)
+        } finally {
+            connection?.disconnect()
+        }
     }
 
     private fun request(
