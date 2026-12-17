@@ -145,6 +145,9 @@ class GarminParserTest {
         assertEquals(0.0, ride.hrZoneSeconds[4], 0.01)
         assertTrue(ride.isFavorite)
         assertTrue(ride.isPr)
+        assertEquals(22.5431, ride.startLatitude!!, 0.0001)
+        assertEquals(114.0579, ride.startLongitude!!, 0.0001)
+        assertTrue(ride.hasStartCoordinates)
 
         val run = activities[1]
         assertEquals("running", run.typeKey)
@@ -158,6 +161,7 @@ class GarminParserTest {
         assertNull(strength.averageSpeedMps)
         assertFalse(strength.isFavorite)
         assertFalse(strength.isPr)
+        assertFalse(strength.hasStartCoordinates)
     }
 
     @Test
@@ -236,12 +240,8 @@ class GarminParserTest {
         val encoded = SnapshotCodec.encode(snapshot)
         val decoded = SnapshotCodec.decode(encoded)
         assertNotNull(decoded)
-        // 起终点坐标只解析、不入快照、不进 UI。
-        val expected = snapshot.copy(
-            activities = snapshot.activities.map { it.copy(startLatitude = null, startLongitude = null) },
-        )
-        assertEquals(expected, decoded)
-        assertFalse(encoded.contains("startLatitude"))
+        assertEquals(snapshot, decoded)
+        assertTrue(encoded.contains("startLatitude"))
         assertTrue(decoded!!.covers(LocalDate.of(2026, 11, 20), LocalDate.of(2026, 12, 1)))
         assertFalse(decoded.covers(LocalDate.of(2026, 11, 14), LocalDate.of(2026, 12, 1)))
         assertNull(SnapshotCodec.decode("not json"))

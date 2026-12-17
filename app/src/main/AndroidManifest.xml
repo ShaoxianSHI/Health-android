@@ -4,6 +4,17 @@
     <!-- 唯一需要的权限：直接访问 Garmin 官方个人 API。没有定位、存储、通知等权限。 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <queries>
+        <!-- 包可见性：只让已知地图包对「在地图中打开」可见 -->
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.autonavi.minimap" />
+        <package android:name="com.baidu.BaiduMap" />
+        <package android:name="com.tencent.map" />
+        <package android:name="com.here.app.maps" />
+        <package android:name="com.mapswithme.maps.pro" />
+        <package android:name="ru.yandex.yandexmaps" />
+    </queries>
+
     <application
         android:name=".HealthApplication"
         android:allowBackup="false"

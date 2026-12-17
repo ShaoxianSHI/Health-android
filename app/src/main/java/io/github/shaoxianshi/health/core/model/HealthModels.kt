@@ -168,6 +168,14 @@ data class ActivityRecord(
 
     val hasHeartRateZones: Boolean
         get() = hrZoneSeconds.isNotEmpty() && hrZoneSeconds.sum() > 0.0
+
+    val hasStartCoordinates: Boolean
+        get() {
+            val lat = startLatitude ?: return false
+            val lon = startLongitude ?: return false
+            if (lat == 0.0 && lon == 0.0) return false
+            return lat in -90.0..90.0 && lon in -180.0..180.0
+        }
 }
 
 data class HeartRateSample(

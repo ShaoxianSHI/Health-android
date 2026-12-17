@@ -1,5 +1,6 @@
 package io.github.shaoxianshi.health.ui.sports
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
@@ -48,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +58,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.shaoxianshi.health.core.data.places.MapLauncher
+import io.github.shaoxianshi.health.core.data.places.MapTarget
 import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.ui.components.HealthCard
 import io.github.shaoxianshi.health.ui.components.LinearProgressBar
@@ -145,9 +150,11 @@ fun ActivityDetailScreen(
 
 @Composable
 private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
+    val context = LocalContext.current
     val tint = activityColor(activity.typeKey)
     val typeLabel = activityTypeLabel(activity.typeKey)
     val title = activity.name.takeIf { it.isNotBlank() && it != typeLabel } ?: typeLabel
+    val canOpenMap = activity.hasStartCoordinates || !activity.locationName.isNullOrBlank()
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(18.dp),
@@ -161,13 +168,42 @@ private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (canOpenMap) {
+                        IconButton(
+                            onClick = {
+                                val target = MapTarget(
+                                    latitude = activity.startLatitude.takeIf { activity.hasStartCoordinates },
+                                    longitude = activity.startLongitude.takeIf { activity.hasStartCoordinates },
+                                    label = activity.locationName?.takeIf { it.isNotBlank() } ?: title,
+                                )
+                                if (!MapLauncher.open(context, target)) {
+                                    Toast.makeText(
+                                        context,
+                                        "未找到可用的地图应用",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Map,
+                                contentDescription = "在地图中打开运动起点",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "${formatDateWithWeekday(activity.date)} · ${formatClock(activity.start)}",

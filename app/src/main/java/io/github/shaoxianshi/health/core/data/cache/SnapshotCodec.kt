@@ -27,7 +27,7 @@ import java.time.LocalDateTime
  * 等历史范围扩展到一年以上、需要按天分页查询时再迁移到 Room（见设计文档）。
  */
 object SnapshotCodec {
-    private const val VERSION = 3
+    private const val VERSION = 4
 
     fun encode(snapshot: HealthSnapshot): String {
         return JSONObject().apply {
@@ -268,7 +268,9 @@ object SnapshotCodec {
         putOpt("cadence", item.cadence)
         putOpt("averagePowerWatts", item.averagePowerWatts)
         putOpt("normalizedPowerWatts", item.normalizedPowerWatts)
-        // 起终点坐标不属于当前展示范围：解析后不写入离线快照，避免无必要地落盘位置数据。
+        // 仅保存运动起点坐标，用于详情页在外部地图中打开运动开始地点。
+        putOpt("startLatitude", item.startLatitude)
+        putOpt("startLongitude", item.startLongitude)
         putOpt("locationName", item.locationName)
         put("isFavorite", item.isFavorite)
         put("isPr", item.isPr)
@@ -305,6 +307,8 @@ object SnapshotCodec {
             cadence = json.optDoubleOrNull("cadence"),
             averagePowerWatts = json.optDoubleOrNull("averagePowerWatts"),
             normalizedPowerWatts = json.optDoubleOrNull("normalizedPowerWatts"),
+            startLatitude = json.optDoubleOrNull("startLatitude"),
+            startLongitude = json.optDoubleOrNull("startLongitude"),
             locationName = json.optStringOrNull("locationName"),
             isFavorite = json.optBoolean("isFavorite", false),
             isPr = json.optBoolean("isPr", false),
