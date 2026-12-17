@@ -3,6 +3,7 @@ package io.github.shaoxianshi.health.ui.metric
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,35 +31,55 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.shaoxianshi.health.core.model.BodyBatterySummary
 import io.github.shaoxianshi.health.core.model.DailyHealth
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
 import io.github.shaoxianshi.health.core.model.HrvRecord
 import io.github.shaoxianshi.health.core.model.SleepRecord
 import io.github.shaoxianshi.health.ui.MetricKind
 import io.github.shaoxianshi.health.ui.components.HealthCard
+import io.github.shaoxianshi.health.ui.components.StatGrid
+import io.github.shaoxianshi.health.ui.components.StatItem
+import io.github.shaoxianshi.health.ui.components.sleepDetailStats
+import io.github.shaoxianshi.health.ui.theme.formatClock
+import io.github.shaoxianshi.health.ui.theme.formatDateWithWeekday
 import io.github.shaoxianshi.health.ui.theme.formatDecimal
+import io.github.shaoxianshi.health.ui.theme.formatDistance
 import io.github.shaoxianshi.health.ui.theme.formatInt
 import io.github.shaoxianshi.health.ui.theme.formatLiters
 import io.github.shaoxianshi.health.ui.theme.formatMinutesCompact
 import io.github.shaoxianshi.health.ui.theme.formatMonthDay
 import io.github.shaoxianshi.health.ui.theme.hrvStatusLabel
+import io.github.shaoxianshi.health.ui.theme.sleepScoreLabel
 import io.github.shaoxianshi.health.ui.theme.stressLabel
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 private data class TrendPoint(val date: LocalDate, val value: Double?)
+private data class CurveSample(val timestampMillis: Long, val value: Float)
+private const val HEART_RATE_GAP_MS = 30L * 60L * 1000L
+private const val HOURLY_GAP_MS = 2L * 60L * 60L * 1000L
 
 @Composable
 fun MetricDetailScreen(
@@ -66,17 +87,43 @@ fun MetricDetailScreen(
     today: LocalDate,
     kind: MetricKind,
     onBack: () -> Unit,
+    onRequestHeartRate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tint = metricColor(kind)
+    val imperial = snapshot.profile?.usesImperialUnits ?: false
     val series = metricSeries(snapshot, today, kind, days = 14)
-    val daily = snapshot.dailyOn(today) ?: snapshot.latestDaily()
-    val sleep = snapshot.sleepOn(today) ?: snapshot.latestSleep()
-    val hrv = snapshot.hrvOn(today) ?: snapshot.latestHrv()
     val values = series.mapNotNull { it.value }
     val latestPoint = series.lastOrNull { it.value != null }
-    val latest = latestPoint?.value
-    val subtitle = metricSubtitle(kind, daily, sleep, hrv)
+    var pickedDate by remember(kind) { mutableStateOf<LocalDate?>(null) }
+    val selectedDate = pickedDate ?: latestPoint?.date ?: today
+    val selectedValue = series.firstOrNull { it.date == selectedDate }?.value
+    val selectedDaily = snapshot.dailyOn(selectedDate)
+    val selectedSleep = snapshot.sleepOn(selectedDate)
+    val selectedHrv = snapshot.hrvOn(selectedDate)
+    val subtitle = metricSubtitle(kind, selectedDaily, selectedSleep, selectedHrv)
+    val sleepStats = if (kind == MetricKind.Sleep && selectedSleep != null) {
+        sleepDetailStats(selectedSleep)
+    } else {
+        emptyList()
+    }
+    val hrvStats = if (kind == MetricKind.Hrv && selectedHrv != null) {
+        hrvDetailStats(selectedHrv)
+    } else {
+        emptyList()
+    }
+    val dailyStats = when (kind) {
+        MetricKind.Steps -> selectedDaily?.let { stepsDetailStats(it, imperial) }.orEmpty()
+        MetricKind.BodyBattery -> selectedDaily?.bodyBattery?.let(::bodyBatteryDetailStats).orEmpty()
+        else -> emptyList()
+    }
+    val zone = snapshot.profile?.zoneId ?: ZoneId.systemDefault()
+
+    LaunchedEffect(kind, selectedDate) {
+        if (kind == MetricKind.RestingHeartRate && snapshot.heartRateOn(selectedDate) == null) {
+            onRequestHeartRate(selectedDate)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -125,9 +172,19 @@ fun MetricDetailScreen(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(18.dp),
             ) {
+                Text(
+                    text = if (selectedDate == today) {
+                        "今日 · ${formatDateWithWeekday(selectedDate)}"
+                    } else {
+                        formatDateWithWeekday(selectedDate)
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = latest?.let { metricValueText(kind, it) } ?: "—",
+                        text = selectedValue?.let { metricValueText(kind, it) } ?: "—",
                         style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 42.sp,
@@ -152,6 +209,44 @@ fun MetricDetailScreen(
                 }
             }
 
+            if (sleepStats.isNotEmpty()) {
+                DetailStatsCard(title = "睡眠详情", stats = sleepStats)
+            }
+            if (hrvStats.isNotEmpty()) {
+                DetailStatsCard(title = "HRV 详情", stats = hrvStats)
+            }
+            when (kind) {
+                MetricKind.RestingHeartRate -> HeartRateCurveCard(
+                    snapshot = snapshot,
+                    date = selectedDate,
+                    today = today,
+                    zone = zone,
+                    color = tint,
+                )
+                MetricKind.SpO2 -> SpO2CurveCard(
+                    snapshot = snapshot,
+                    date = selectedDate,
+                    today = today,
+                    zone = zone,
+                    color = tint,
+                )
+                MetricKind.Hrv -> HrvCurveCard(
+                    snapshot = snapshot,
+                    date = selectedDate,
+                    today = today,
+                    zone = zone,
+                    color = tint,
+                )
+                else -> Unit
+            }
+            if (dailyStats.isNotEmpty()) {
+                DetailStatsCard(
+                    title = "当日详情",
+                    stats = dailyStats,
+                    columns = if (kind == MetricKind.BodyBattery) 4 else 3,
+                )
+            }
+
             HealthCard(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(16.dp),
@@ -164,6 +259,8 @@ fun MetricDetailScreen(
                 Spacer(Modifier.height(16.dp))
                 TrendBarChart(
                     points = series,
+                    selectedDate = selectedDate,
+                    onSelectDate = { pickedDate = it },
                     color = tint,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -226,6 +323,295 @@ fun MetricDetailScreen(
 }
 
 @Composable
+private fun DetailStatsCard(
+    title: String,
+    stats: List<StatItem>,
+    columns: Int = 3,
+) {
+    HealthCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(14.dp))
+        StatGrid(items = stats, columns = columns, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+private fun stepsDetailStats(daily: DailyHealth, imperial: Boolean): List<StatItem> = buildList {
+    daily.stepDistanceMeters?.let { add(StatItem("距离", formatDistance(it, imperial))) }
+    daily.activeCalories?.let { add(StatItem("活动消耗", "${formatInt(it)} 千卡")) }
+    daily.restingCalories?.let { add(StatItem("静息消耗", "${formatInt(it)} 千卡")) }
+    daily.totalCalories?.let { add(StatItem("总消耗", "${formatInt(it)} 千卡")) }
+    daily.floorsAscended?.let { ascended ->
+        val value = daily.floorsGoal?.let { goal -> "$ascended / $goal 层" } ?: "$ascended 层"
+        add(StatItem("楼层", value))
+    }
+}
+
+private fun bodyBatteryDetailStats(battery: BodyBatterySummary): List<StatItem> = buildList {
+    battery.max?.let { add(StatItem("最高", it.toString())) }
+    battery.min?.let { add(StatItem("最低", it.toString())) }
+    battery.charged?.let { add(StatItem("充电", "+$it")) }
+    battery.drained?.let { add(StatItem("耗电", "-$it")) }
+}
+
+private fun hrvDetailStats(hrv: HrvRecord): List<StatItem> = buildList {
+    hrv.weeklyAvg?.let { add(StatItem("周均", "$it ms")) }
+    hrv.fiveMinHigh?.let { add(StatItem("5 分钟最高", "$it ms")) }
+    hrv.baselineLowUpper?.let { add(StatItem("偏低上限", "$it ms")) }
+    if (hrv.baselineBalancedLow != null && hrv.baselineBalancedHigh != null) {
+        add(StatItem("均衡基线", "${hrv.baselineBalancedLow}–${hrv.baselineBalancedHigh} ms"))
+    }
+}
+
+private fun curveTitle(name: String, date: LocalDate, today: LocalDate): String =
+    if (date == today) "今日${name}曲线" else "${formatMonthDay(date)} ${name}曲线"
+
+@Composable
+private fun HeartRateCurveCard(
+    snapshot: HealthSnapshot,
+    date: LocalDate,
+    today: LocalDate,
+    zone: ZoneId,
+    color: Color,
+) {
+    val series = snapshot.heartRateOn(date)
+    val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
+    val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val visibleSamples = series?.samples.orEmpty()
+        .filter { it.timestampMillis >= dayStart && it.timestampMillis < dayEnd }
+        .sortedBy { it.timestampMillis }
+    val minBpm = series?.minHeartRate ?: visibleSamples.minOfOrNull { it.bpm }
+    val maxBpm = series?.maxHeartRate ?: visibleSamples.maxOfOrNull { it.bpm }
+    CurveChartCard(
+        title = curveTitle("心率", date, today),
+        samples = visibleSamples.map { CurveSample(it.timestampMillis, it.bpm.toFloat()) },
+        xStartMillis = dayStart,
+        xEndMillis = dayEnd,
+        xLabels = listOf("00:00", "12:00", "24:00"),
+        color = color,
+        headerValue = if (minBpm != null && maxBpm != null) "$minBpm–$maxBpm bpm" else null,
+        emptyText = if (date == today) "暂无心率曲线数据" else "该日暂无曲线数据",
+        description = buildString {
+            append(if (date == today) "今日心率曲线" else "${formatMonthDay(date)}心率曲线")
+            if (minBpm != null && maxBpm != null) append("，最低 $minBpm，最高 $maxBpm bpm")
+        },
+        gapMs = HEART_RATE_GAP_MS,
+    )
+}
+
+@Composable
+private fun SpO2CurveCard(
+    snapshot: HealthSnapshot,
+    date: LocalDate,
+    today: LocalDate,
+    zone: ZoneId,
+    color: Color,
+) {
+    val series = snapshot.spo2SeriesOn(date)
+    val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
+    val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val visibleSamples = series?.samples.orEmpty()
+        .filter { it.timestampMillis >= dayStart && it.timestampMillis < dayEnd }
+        .sortedBy { it.timestampMillis }
+    val values = visibleSamples.map { it.spo2 }
+    CurveChartCard(
+        title = curveTitle("血氧", date, today),
+        samples = visibleSamples.map { CurveSample(it.timestampMillis, it.spo2.toFloat()) },
+        xStartMillis = dayStart,
+        xEndMillis = dayEnd,
+        xLabels = listOf("00:00", "12:00", "24:00"),
+        color = color,
+        headerValue = if (values.isNotEmpty()) {
+            "最低 ${formatDecimal(values.min(), 0)}% · 最高 ${formatDecimal(values.max(), 0)}%"
+        } else {
+            null
+        },
+        emptyText = if (date == today) "暂无血氧曲线数据" else "该日暂无曲线数据",
+        description = buildString {
+            append(if (date == today) "今日血氧曲线" else "${formatMonthDay(date)}血氧曲线")
+            if (values.isNotEmpty()) {
+                append("，最低 ${formatDecimal(values.min(), 0)}%，最高 ${formatDecimal(values.max(), 0)}%")
+            }
+        },
+        gapMs = HOURLY_GAP_MS,
+    )
+}
+
+@Composable
+private fun HrvCurveCard(
+    snapshot: HealthSnapshot,
+    date: LocalDate,
+    today: LocalDate,
+    zone: ZoneId,
+    color: Color,
+) {
+    val series = snapshot.hrvSeriesOn(date)
+    val sorted = series?.samples.orEmpty().sortedBy { it.timestampMillis }
+    val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
+    val xStart = sorted.firstOrNull()?.timestampMillis ?: dayStart
+    val xEnd = sorted.lastOrNull()?.timestampMillis?.takeIf { it > xStart } ?: (xStart + 1L)
+    val midpoint = xStart + (xEnd - xStart) / 2
+    val xLabels = if (sorted.isEmpty()) {
+        listOf("00:00", "12:00", "24:00")
+    } else {
+        listOf(xStart, midpoint, xEnd).map { millis ->
+            formatClock(Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime())
+        }
+    }
+    val values = sorted.map { it.value }
+    val title = if (date == today) {
+        "昨夜 HRV 曲线"
+    } else {
+        "${formatMonthDay(date)} 夜间 HRV 曲线"
+    }
+    CurveChartCard(
+        title = title,
+        samples = sorted.map { CurveSample(it.timestampMillis, it.value.toFloat()) },
+        xStartMillis = xStart,
+        xEndMillis = xEnd,
+        xLabels = xLabels,
+        color = color,
+        headerValue = if (values.isNotEmpty()) {
+            "最低 ${values.min()} · 最高 ${values.max()} ms"
+        } else {
+            null
+        },
+        emptyText = if (date == today) "暂无 HRV 曲线数据" else "该日暂无曲线数据",
+        description = buildString {
+            append(title)
+            if (values.isNotEmpty()) append("，最低 ${values.min()}，最高 ${values.max()} ms")
+        },
+        gapMs = HOURLY_GAP_MS,
+    )
+}
+
+@Composable
+private fun CurveChartCard(
+    title: String,
+    samples: List<CurveSample>,
+    xStartMillis: Long,
+    xEndMillis: Long,
+    xLabels: List<String>,
+    color: Color,
+    headerValue: String?,
+    emptyText: String,
+    description: String,
+    fixedMin: Float? = null,
+    fixedMax: Float? = null,
+    gapMs: Long = HOURLY_GAP_MS,
+) {
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val emptyColor = MaterialTheme.colorScheme.onSurfaceVariant
+    HealthCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (headerValue != null) {
+                Text(
+                    text = headerValue,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (samples.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = emptyText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = emptyColor,
+                )
+            }
+        } else {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .semantics { contentDescription = description },
+            ) {
+                val duration = (xEndMillis - xStartMillis).coerceAtLeast(1L).toFloat()
+                val rawMin = samples.minOf { it.value }
+                val rawMax = samples.maxOf { it.value }
+                val spread = (rawMax - rawMin).coerceAtLeast(1f)
+                val minValue = fixedMin ?: (rawMin - spread * 0.12f)
+                val maxValue = fixedMax ?: (rawMax + spread * 0.12f)
+                val span = (maxValue - minValue).coerceAtLeast(1f)
+                val verticalPadding = 4.dp.toPx()
+                val usableHeight = size.height - verticalPadding * 2
+                listOf(0.25f, 0.5f, 0.75f).forEach { fraction ->
+                    val y = verticalPadding + usableHeight * fraction
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+                val sorted = samples.sortedBy { it.timestampMillis }
+                val points = sorted.map { sample ->
+                    val xFraction = ((sample.timestampMillis - xStartMillis).toFloat() / duration)
+                        .coerceIn(0f, 1f)
+                    val yFraction = ((sample.value - minValue) / span).coerceIn(0f, 1f)
+                    Offset(
+                        x = xFraction * size.width,
+                        y = verticalPadding + usableHeight * (1f - yFraction),
+                    )
+                }
+                val strokeWidth = 2.dp.toPx()
+                for (index in 1 until sorted.size) {
+                    val gap = sorted[index].timestampMillis - sorted[index - 1].timestampMillis
+                    if (gap <= gapMs) {
+                        drawLine(
+                            color = color,
+                            start = points[index - 1],
+                            end = points[index],
+                            strokeWidth = strokeWidth,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+                if (points.size == 1) {
+                    drawCircle(color = color, radius = 3.dp.toPx(), center = points.first())
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                xLabels.forEach { label ->
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SummaryStat(
     icon: ImageVector,
     description: String,
@@ -270,6 +656,8 @@ private fun SummaryStat(
 @Composable
 private fun TrendBarChart(
     points: List<TrendPoint>,
+    selectedDate: LocalDate?,
+    onSelectDate: (LocalDate) -> Unit,
     color: Color,
     modifier: Modifier = Modifier,
 ) {
@@ -292,18 +680,29 @@ private fun TrendBarChart(
         return
     }
     val maxValue = values.max().takeIf { it > 0 } ?: 1.0
-    Canvas(modifier = modifier) {
+    Canvas(
+        modifier = modifier.pointerInput(points) {
+            val count = points.size.coerceAtLeast(1)
+            detectTapGestures { offset ->
+                val width = size.width.toFloat()
+                if (width > 0f) {
+                    val index = (offset.x / (width / count)).toInt().coerceIn(0, points.lastIndex)
+                    onSelectDate(points[index].date)
+                }
+            }
+        },
+    ) {
         val count = points.size.coerceAtLeast(1)
         val slot = size.width / count
         val barWidth = (slot * 0.52f).coerceAtLeast(4f)
         val baseY = size.height - 2.dp.toPx()
-        val lastIndex = points.indexOfLast { it.value != null }
+        val selectedIndex = points.indexOfFirst { it.date == selectedDate }
         points.forEachIndexed { index, point ->
             val centerX = slot * index + slot / 2f
             val value = point.value
             if (value == null) {
                 drawCircle(
-                    color = emptyColor,
+                    color = if (index == selectedIndex) color.copy(alpha = 0.6f) else emptyColor,
                     radius = 2.dp.toPx(),
                     center = Offset(centerX, baseY - 2.dp.toPx()),
                 )
@@ -311,7 +710,7 @@ private fun TrendBarChart(
                 val fraction = (value / maxValue).toFloat().coerceIn(0f, 1f)
                 val barHeight = (size.height * fraction).coerceAtLeast(6.dp.toPx())
                 drawRoundRect(
-                    color = if (index == lastIndex) color else color.copy(alpha = 0.45f),
+                    color = if (index == selectedIndex) color else color.copy(alpha = 0.45f),
                     topLeft = Offset(centerX - barWidth / 2f, baseY - barHeight),
                     size = Size(barWidth, barHeight),
                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
@@ -377,7 +776,14 @@ private fun metricSubtitle(
     hrv: HrvRecord?,
 ): String = when (kind) {
     MetricKind.Steps -> daily?.stepGoal?.let { "目标 ${formatInt(it)} 步" }.orEmpty()
-    MetricKind.Sleep -> sleep?.totalMinutes?.let { "睡眠时长 ${formatMinutesCompact(it)}" }.orEmpty()
+    MetricKind.Sleep -> if (sleep != null) {
+        buildList {
+            sleep.score?.let { add(sleepScoreLabel(it, sleep.scoreQualifier)) }
+            sleep.totalMinutes?.let { add("睡眠时长 ${formatMinutesCompact(it)}") }
+        }.joinToString(" · ")
+    } else {
+        ""
+    }
     MetricKind.RestingHeartRate -> if (daily?.restingHeartRate != null) {
         "范围 ${daily.minHeartRate ?: "—"}–${daily.maxHeartRate ?: "—"} bpm"
     } else {

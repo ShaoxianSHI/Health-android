@@ -143,15 +143,52 @@ class GarminParserTest {
         assertTrue(ride.hasHeartRateZones)
         assertEquals(231.0, ride.hrZoneSeconds[0], 0.01)
         assertEquals(0.0, ride.hrZoneSeconds[4], 0.01)
+        assertTrue(ride.isFavorite)
+        assertTrue(ride.isPr)
 
         val run = activities[1]
         assertEquals("running", run.typeKey)
         assertEquals(LocalDate.of(2026, 12, 13), run.date)
         assertFalse(run.hasHeartRateZones)
+        assertTrue(run.isFavorite)
+        assertTrue(run.isPr)
 
         val strength = activities[2]
         assertNull(strength.distanceMeters)
         assertNull(strength.averageSpeedMps)
+        assertFalse(strength.isFavorite)
+        assertFalse(strength.isPr)
+    }
+
+    @Test
+    fun intradaySeriesParseSamplesAndSkipMissingValues() {
+        val spo2 = GarminParser.parseSpo2Series(fixture("spo2.json"), LocalDate.of(2026, 12, 1))
+        assertEquals(LocalDate.of(2026, 12, 14), spo2.date)
+        assertNull(spo2.average)
+        assertEquals(listOf(96.0, 98.0, 97.0), spo2.samples.map { it.spo2 })
+        assertEquals(50.0, spo2.samples[0].altitudeMeters!!, 0.001)
+        assertNull(spo2.samples[1].altitudeMeters)
+
+        val hrv = GarminParser.parseHrvSeries(fixture("hrv_detail.json"), LocalDate.of(2026, 12, 1))
+        assertEquals(LocalDate.of(2026, 12, 14), hrv.date)
+        assertEquals(listOf(42, 50), hrv.samples.map { it.value })
+        assertEquals(1_797_203_100_000L, hrv.samples[0].timestampMillis)
+    }
+
+    @Test
+    fun heartRateSeriesParsesSummaryAndSkipsMissingSamples() {
+        val series = GarminParser.parseHeartRateSeries(
+            fixture("heart_rate.json"),
+            LocalDate.of(2026, 12, 1),
+        )
+        assertEquals(LocalDate.of(2026, 12, 14), series.date)
+        assertEquals(48, series.minHeartRate)
+        assertEquals(106, series.maxHeartRate)
+        assertEquals(55, series.restingHeartRate)
+        assertEquals(3, series.samples.size)
+        assertEquals(1797210000000L, series.samples[0].timestampMillis)
+        assertEquals(60, series.samples[0].bpm)
+        assertEquals(70, series.samples[2].bpm)
     }
 
     @Test
@@ -168,6 +205,24 @@ class GarminParserTest {
             sleep = GarminParser.parseSleep(fixture("sleep.json")),
             hrv = GarminParser.parseHrv(fixture("hrv.json")),
             activities = GarminParser.parseActivities(fixture("activities.json")),
+            heartRateSeries = listOf(
+                GarminParser.parseHeartRateSeries(
+                    fixture("heart_rate.json"),
+                    LocalDate.of(2026, 12, 14),
+                ),
+            ),
+            spo2Series = listOf(
+                GarminParser.parseSpo2Series(
+                    fixture("spo2.json"),
+                    LocalDate.of(2026, 12, 14),
+                ),
+            ),
+            hrvSeries = listOf(
+                GarminParser.parseHrvSeries(
+                    fixture("hrv_detail.json"),
+                    LocalDate.of(2026, 12, 14),
+                ),
+            ),
             loadedRanges = listOf(
                 io.github.shaoxianshi.health.core.model.DateRange(
                     LocalDate.of(2026, 11, 15),

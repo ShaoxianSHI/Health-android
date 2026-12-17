@@ -53,6 +53,7 @@ class HealthViewModel(
     val state: StateFlow<HealthUiState> = _state.asStateFlow()
 
     private val syncMutex = Mutex()
+    private val pendingHeartRateDates = mutableSetOf<LocalDate>()
     private var lastRequestedRange: DateRange? = null
 
     init {
@@ -259,6 +260,31 @@ class HealthViewModel(
 
     fun selectDate(date: LocalDate) {
         _state.update { it.copy(selectedDate = date) }
+    }
+
+    /** 指标详情里切换到某个历史日期时，按需补拉那天的心率曲线。 */
+    fun ensureHeartRateSeries(date: LocalDate) {
+        val current = _state.value
+        if (current.stage != AppStage.Ready) return
+        val snapshot = current.snapshot ?: return
+        if (snapshot.heartRateOn(date) != null) return
+        if (!pendingHeartRateDates.add(date)) return
+        viewModelScope.launch {
+            try {
+                syncMutex.withLock {
+                    val latest = _state.value.snapshot ?: return@withLock
+                    if (latest.heartRateOn(date) != null) return@withLock
+                    val updated = repository.loadHeartRateSeries(latest, date)
+                    if (updated !== latest) {
+                        _state.update { state ->
+                            if (state.snapshot == null) state else state.copy(snapshot = updated)
+                        }
+                    }
+                }
+            } finally {
+                pendingHeartRateDates.remove(date)
+            }
+        }
     }
 
     /**

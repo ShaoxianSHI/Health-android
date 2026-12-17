@@ -5,8 +5,14 @@ import io.github.shaoxianshi.health.core.model.BodyBatterySummary
 import io.github.shaoxianshi.health.core.model.DailyHealth
 import io.github.shaoxianshi.health.core.model.DateRange
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
+import io.github.shaoxianshi.health.core.model.HeartRateSample
+import io.github.shaoxianshi.health.core.model.HeartRateSeries
 import io.github.shaoxianshi.health.core.model.HrvRecord
+import io.github.shaoxianshi.health.core.model.HrvSample
+import io.github.shaoxianshi.health.core.model.HrvSeries
 import io.github.shaoxianshi.health.core.model.SleepRecord
+import io.github.shaoxianshi.health.core.model.SpO2Sample
+import io.github.shaoxianshi.health.core.model.SpO2Series
 import io.github.shaoxianshi.health.core.model.UserProfile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,7 +27,7 @@ import java.time.LocalDateTime
  * 等历史范围扩展到一年以上、需要按天分页查询时再迁移到 Room（见设计文档）。
  */
 object SnapshotCodec {
-    private const val VERSION = 1
+    private const val VERSION = 3
 
     fun encode(snapshot: HealthSnapshot): String {
         return JSONObject().apply {
@@ -31,6 +37,9 @@ object SnapshotCodec {
             put("sleep", JSONArray(snapshot.sleep.map(::encodeSleep)))
             put("hrv", JSONArray(snapshot.hrv.map(::encodeHrv)))
             put("activities", JSONArray(snapshot.activities.map(::encodeActivity)))
+            put("heartRateSeries", JSONArray(snapshot.heartRateSeries.map(::encodeHeartRateSeries)))
+            put("spo2Series", JSONArray(snapshot.spo2Series.map(::encodeSpO2Series)))
+            put("hrvSeries", JSONArray(snapshot.hrvSeries.map(::encodeHrvSeries)))
             put(
                 "loadedRanges",
                 JSONArray(
@@ -55,6 +64,15 @@ object SnapshotCodec {
             hrv = root.optJSONArray("hrv")?.objects().orEmpty().map(::decodeHrv).sortedBy { it.date },
             activities = root.optJSONArray("activities")?.objects().orEmpty().mapNotNull(::decodeActivity)
                 .sortedByDescending { it.start },
+            heartRateSeries = root.optJSONArray("heartRateSeries")?.objects().orEmpty()
+                .map(::decodeHeartRateSeries)
+                .sortedBy { it.date },
+            spo2Series = root.optJSONArray("spo2Series")?.objects().orEmpty()
+                .map(::decodeSpO2Series)
+                .sortedBy { it.date },
+            hrvSeries = root.optJSONArray("hrvSeries")?.objects().orEmpty()
+                .map(::decodeHrvSeries)
+                .sortedBy { it.date },
             loadedRanges = decodeRanges(root.optJSONArray("loadedRanges")),
             loadedFrom = root.optStringOrNull("loadedFrom")?.let(::parseDate),
             loadedTo = root.optStringOrNull("loadedTo")?.let(::parseDate),
@@ -250,8 +268,10 @@ object SnapshotCodec {
         putOpt("cadence", item.cadence)
         putOpt("averagePowerWatts", item.averagePowerWatts)
         putOpt("normalizedPowerWatts", item.normalizedPowerWatts)
-        // 起终点坐标不属于 v0.1 展示范围：解析后不写入离线快照，避免无必要地落盘位置数据。
+        // 起终点坐标不属于当前展示范围：解析后不写入离线快照，避免无必要地落盘位置数据。
         putOpt("locationName", item.locationName)
+        put("isFavorite", item.isFavorite)
+        put("isPr", item.isPr)
     }
 
     private fun decodeActivity(json: JSONObject): ActivityRecord? {
@@ -286,8 +306,121 @@ object SnapshotCodec {
             averagePowerWatts = json.optDoubleOrNull("averagePowerWatts"),
             normalizedPowerWatts = json.optDoubleOrNull("normalizedPowerWatts"),
             locationName = json.optStringOrNull("locationName"),
+            isFavorite = json.optBoolean("isFavorite", false),
+            isPr = json.optBoolean("isPr", false),
         )
     }
+
+    private fun encodeHeartRateSeries(series: HeartRateSeries): JSONObject = JSONObject().apply {
+        put("date", series.date.toString())
+        putOpt("minHeartRate", series.minHeartRate)
+        putOpt("maxHeartRate", series.maxHeartRate)
+        putOpt("restingHeartRate", series.restingHeartRate)
+        put(
+            "samples",
+            JSONArray().apply {
+                series.samples.forEach { sample ->
+                    put(JSONArray().put(sample.timestampMillis).put(sample.bpm))
+                }
+            },
+        )
+    }
+
+    private fun decodeHeartRateSeries(json: JSONObject): HeartRateSeries = HeartRateSeries(
+        date = LocalDate.parse(json.getString("date")),
+        minHeartRate = json.optIntOrNull("minHeartRate"),
+        maxHeartRate = json.optIntOrNull("maxHeartRate"),
+        restingHeartRate = json.optIntOrNull("restingHeartRate"),
+        samples = json.optJSONArray("samples")?.let { array ->
+            buildList {
+                for (i in 0 until array.length()) {
+                    val pair = array.optJSONArray(i) ?: continue
+                    if (pair.length() < 2) continue
+                    add(HeartRateSample(timestampMillis = pair.optLong(0), bpm = pair.optInt(1)))
+                }
+            }
+        }.orEmpty(),
+    )
+
+    private fun encodeSpO2Series(series: SpO2Series): JSONObject = JSONObject().apply {
+        put("date", series.date.toString())
+        putOpt("average", series.average)
+        putOpt("lowest", series.lowest)
+        putOpt("latest", series.latest)
+        putOpt("sleepAverage", series.sleepAverage)
+        putOpt("sevenDayAverage", series.sevenDayAverage)
+        put(
+            "samples",
+            JSONArray().apply {
+                series.samples.forEach { sample ->
+                    put(
+                        JSONArray().apply {
+                            put(sample.timestampMillis)
+                            put(sample.spo2)
+                            if (sample.altitudeMeters != null) {
+                                put(sample.altitudeMeters)
+                            }
+                        },
+                    )
+                }
+            },
+        )
+    }
+
+    private fun decodeSpO2Series(json: JSONObject): SpO2Series = SpO2Series(
+        date = LocalDate.parse(json.getString("date")),
+        average = json.optDoubleOrNull("average"),
+        lowest = json.optDoubleOrNull("lowest"),
+        latest = json.optDoubleOrNull("latest"),
+        sleepAverage = json.optDoubleOrNull("sleepAverage"),
+        sevenDayAverage = json.optDoubleOrNull("sevenDayAverage"),
+        samples = json.optJSONArray("samples")?.let { array ->
+            buildList {
+                for (i in 0 until array.length()) {
+                    val triple = array.optJSONArray(i) ?: continue
+                    if (triple.length() < 2) continue
+                    val spo2 = triple.optDouble(1).takeIf { it.isFinite() } ?: continue
+                    val altitude = if (triple.length() > 2 && !triple.isNull(2)) {
+                        triple.optDouble(2).takeIf { it.isFinite() }
+                    } else {
+                        null
+                    }
+                    add(
+                        SpO2Sample(
+                            timestampMillis = triple.optLong(0),
+                            spo2 = spo2,
+                            altitudeMeters = altitude,
+                        ),
+                    )
+                }
+            }
+        }.orEmpty(),
+    )
+
+    private fun encodeHrvSeries(series: HrvSeries): JSONObject = JSONObject().apply {
+        put("date", series.date.toString())
+        put(
+            "samples",
+            JSONArray().apply {
+                series.samples.forEach { sample ->
+                    put(JSONArray().put(sample.timestampMillis).put(sample.value))
+                }
+            },
+        )
+    }
+
+    private fun decodeHrvSeries(json: JSONObject): HrvSeries = HrvSeries(
+        date = LocalDate.parse(json.getString("date")),
+        samples = json.optJSONArray("samples")?.let { array ->
+            buildList {
+                for (i in 0 until array.length()) {
+                    val pair = array.optJSONArray(i) ?: continue
+                    if (pair.length() < 2) continue
+                    add(HrvSample(timestampMillis = pair.optLong(0), value = pair.optInt(1)))
+                }
+            }
+        }.orEmpty(),
+    )
 
     private fun decodeRanges(array: JSONArray?): List<DateRange> {
         if (array == null) return emptyList()

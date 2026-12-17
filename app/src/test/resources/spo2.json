@@ -1,0 +1,14 @@
+{
+  "calendarDate": "2026-12-14",
+  "averageSpO2": null,
+  "lowestSpO2": null,
+  "latestSpO2": null,
+  "avgSleepSpO2": null,
+  "lastSevenDaysAvgSpO2": null,
+  "spO2HourlyAverages": [
+    [1797200000000, 96.0, 50.0],
+    [1797203600000, null, 50.0],
+    [1797207200000, 98.0, null],
+    [1797210800000, 97.0, 48.5]
+  ]
+}

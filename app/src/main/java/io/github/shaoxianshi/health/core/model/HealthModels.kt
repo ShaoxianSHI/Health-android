@@ -161,12 +161,53 @@ data class ActivityRecord(
     val startLatitude: Double? = null,
     val startLongitude: Double? = null,
     val locationName: String? = null,
+    val isFavorite: Boolean = false,
+    val isPr: Boolean = false,
 ) {
     val date: LocalDate get() = start.toLocalDate()
 
     val hasHeartRateZones: Boolean
         get() = hrZoneSeconds.isNotEmpty() && hrZoneSeconds.sum() > 0.0
 }
+
+data class HeartRateSample(
+    val timestampMillis: Long,
+    val bpm: Int,
+)
+
+data class HeartRateSeries(
+    val date: LocalDate,
+    val minHeartRate: Int? = null,
+    val maxHeartRate: Int? = null,
+    val restingHeartRate: Int? = null,
+    val samples: List<HeartRateSample> = emptyList(),
+)
+
+data class SpO2Sample(
+    val timestampMillis: Long,
+    val spo2: Double,
+    val altitudeMeters: Double? = null,
+)
+
+data class SpO2Series(
+    val date: LocalDate,
+    val average: Double? = null,
+    val lowest: Double? = null,
+    val latest: Double? = null,
+    val sleepAverage: Double? = null,
+    val sevenDayAverage: Double? = null,
+    val samples: List<SpO2Sample> = emptyList(),
+)
+
+data class HrvSample(
+    val timestampMillis: Long,
+    val value: Int,
+)
+
+data class HrvSeries(
+    val date: LocalDate,
+    val samples: List<HrvSample> = emptyList(),
+)
 
 data class DateRange(
     val from: LocalDate,
@@ -185,6 +226,9 @@ data class HealthSnapshot(
     val sleep: List<SleepRecord> = emptyList(),
     val hrv: List<HrvRecord> = emptyList(),
     val activities: List<ActivityRecord> = emptyList(),
+    val heartRateSeries: List<HeartRateSeries> = emptyList(),
+    val spo2Series: List<SpO2Series> = emptyList(),
+    val hrvSeries: List<HrvSeries> = emptyList(),
     val loadedRanges: List<DateRange> = emptyList(),
     val loadedFrom: LocalDate? = null,
     val loadedTo: LocalDate? = null,
@@ -195,6 +239,12 @@ data class HealthSnapshot(
     fun hrvOn(date: LocalDate): HrvRecord? = hrv.firstOrNull { it.date == date }
     fun activitiesOn(date: LocalDate): List<ActivityRecord> = activities.filter { it.date == date }
     fun activity(id: Long): ActivityRecord? = activities.firstOrNull { it.id == id }
+    fun heartRateOn(date: LocalDate): HeartRateSeries? =
+        heartRateSeries.firstOrNull { it.date == date }
+    fun spo2SeriesOn(date: LocalDate): SpO2Series? =
+        spo2Series.firstOrNull { it.date == date }
+    fun hrvSeriesOn(date: LocalDate): HrvSeries? =
+        hrvSeries.firstOrNull { it.date == date }
 
     fun covers(from: LocalDate, to: LocalDate): Boolean =
         loadedRanges.any { it.contains(from, to) }

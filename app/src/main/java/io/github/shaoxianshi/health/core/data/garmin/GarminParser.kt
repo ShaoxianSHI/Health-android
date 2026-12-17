@@ -3,8 +3,14 @@ package io.github.shaoxianshi.health.core.data.garmin
 import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.core.model.BodyBatterySummary
 import io.github.shaoxianshi.health.core.model.DailyHealth
+import io.github.shaoxianshi.health.core.model.HeartRateSample
+import io.github.shaoxianshi.health.core.model.HeartRateSeries
 import io.github.shaoxianshi.health.core.model.HrvRecord
+import io.github.shaoxianshi.health.core.model.HrvSample
+import io.github.shaoxianshi.health.core.model.HrvSeries
 import io.github.shaoxianshi.health.core.model.SleepRecord
+import io.github.shaoxianshi.health.core.model.SpO2Sample
+import io.github.shaoxianshi.health.core.model.SpO2Series
 import io.github.shaoxianshi.health.core.model.UserProfile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,6 +18,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -220,19 +227,115 @@ object GarminParser {
             startLatitude = item.dbl("startLatitude"),
             startLongitude = item.dbl("startLongitude"),
             locationName = item.str("locationName"),
+            isFavorite = item.bool("isFavorite") ?: item.bool("favorite") ?: false,
+            isPr = item.bool("isPR") ?: item.bool("pr") ?: false,
         )
     }
 
-    fun parseHeartRateValues(json: String): List<Pair<Long, Int>> {
+    fun parseHeartRateSeries(json: String, fallbackDate: LocalDate): HeartRateSeries {
         val root = JSONObject(json)
-        val values = root.optJSONArray("heartRateValues") ?: return emptyList()
-        return buildList {
-            for (index in 0 until values.length()) {
-                val pair = values.optJSONArray(index) ?: continue
-                if (pair.length() < 2 || pair.isNull(0) || pair.isNull(1)) continue
-                add(pair.optLong(0) to pair.optInt(1))
+        val values = root.optJSONArray("heartRateValues")
+        val samples = buildList {
+            if (values != null) {
+                for (index in 0 until values.length()) {
+                    val pair = values.optJSONArray(index) ?: continue
+                    if (pair.length() < 2 || pair.isNull(0) || pair.isNull(1)) continue
+                    add(HeartRateSample(timestampMillis = pair.optLong(0), bpm = pair.optInt(1)))
+                }
             }
         }
+        return HeartRateSeries(
+            date = root.str("calendarDate")?.let(::parseDateOrNull) ?: fallbackDate,
+            minHeartRate = root.int("minHeartRate"),
+            maxHeartRate = root.int("maxHeartRate"),
+            restingHeartRate = root.int("restingHeartRate"),
+            samples = samples,
+        )
+    }
+
+    fun parseHeartRateValues(json: String): List<Pair<Long, Int>> =
+        parseHeartRateSeries(json, LocalDate.EPOCH).samples.map { it.timestampMillis to it.bpm }
+
+    fun parseSpo2Series(json: String, fallbackDate: LocalDate): SpO2Series {
+        val parsed = JSONObject(json)
+        val root = if (
+            parsed.has("calendarDate") ||
+            parsed.has("spO2HourlyAverages") ||
+            parsed.has("averageSpO2")
+        ) {
+            parsed
+        } else {
+            parsed.optJSONObject("data") ?: parsed
+        }
+        val values = root.optJSONArray("spO2HourlyAverages")
+        val samples = buildList {
+            if (values != null) {
+                for (index in 0 until values.length()) {
+                    val triple = values.optJSONArray(index) ?: continue
+                    if (triple.length() < 2 || triple.isNull(0) || triple.isNull(1)) continue
+                    val spo2 = triple.optDouble(1).takeIf { it.isFinite() } ?: continue
+                    val altitude = if (triple.length() > 2 && !triple.isNull(2)) {
+                        triple.optDouble(2).takeIf { it.isFinite() }
+                    } else {
+                        null
+                    }
+                    add(
+                        SpO2Sample(
+                            timestampMillis = triple.optLong(0),
+                            spo2 = spo2,
+                            altitudeMeters = altitude,
+                        ),
+                    )
+                }
+            }
+        }.sortedBy { it.timestampMillis }
+        return SpO2Series(
+            date = root.str("calendarDate")?.let(::parseDateOrNull) ?: fallbackDate,
+            average = root.dbl("averageSpO2"),
+            lowest = root.dbl("lowestSpO2"),
+            latest = root.dbl("latestSpO2"),
+            sleepAverage = root.dbl("avgSleepSpO2"),
+            sevenDayAverage = root.dbl("lastSevenDaysAvgSpO2"),
+            samples = samples,
+        )
+    }
+
+    fun parseHrvSeries(json: String, fallbackDate: LocalDate): HrvSeries {
+        val root = JSONObject(json)
+        val date = root.obj("hrvSummary")?.str("calendarDate")?.let(::parseDateOrNull) ?: fallbackDate
+        val readings = root.optJSONArray("hrvReadings")
+        val samples = buildList {
+            if (readings != null) {
+                for (index in 0 until readings.length()) {
+                    val item = readings.optJSONObject(index) ?: continue
+                    val value = item.int("hrvValue") ?: continue
+                    val raw = item.opt("readingTimeGMT")
+                    val timestamp = when (raw) {
+                        is Number -> raw.toLong()
+                        is String -> parseGmtTimestampMillis(raw)
+                        else -> null
+                    } ?: continue
+                    add(HrvSample(timestampMillis = timestamp, value = value))
+                }
+            }
+        }.sortedBy { it.timestampMillis }
+        return HrvSeries(date = date, samples = samples)
+    }
+
+    private fun parseGmtTimestampMillis(raw: String): Long? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        runCatching { Instant.parse(trimmed) }.getOrNull()?.let { return it.toEpochMilli() }
+        runCatching { OffsetDateTime.parse(trimmed).toInstant().toEpochMilli() }.getOrNull()?.let { return it }
+        runCatching {
+            LocalDateTime.parse(trimmed).toInstant(ZoneOffset.UTC).toEpochMilli()
+        }.getOrNull()?.let { return it }
+        runCatching {
+            LocalDateTime.parse(trimmed, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                .toInstant(ZoneOffset.UTC)
+                .toEpochMilli()
+        }.getOrNull()?.let { return it }
+        return null
     }
 
     private fun topLevelArray(json: String, fallbackKey: String): JSONArray? {
@@ -300,5 +403,19 @@ object GarminParser {
             else -> null
         }
         return parsed?.takeIf { it.isFinite() }
+    }
+
+    private fun JSONObject?.bool(key: String): Boolean? {
+        if (this == null || !has(key) || isNull(key)) return null
+        return when (val value = opt(key)) {
+            is Boolean -> value
+            is Number -> value.toInt() != 0
+            is String -> when (value.trim().lowercase()) {
+                "true", "1", "yes" -> true
+                "false", "0", "no" -> false
+                else -> null
+            }
+            else -> null
+        }
     }
 }

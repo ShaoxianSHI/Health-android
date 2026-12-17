@@ -1,0 +1,12 @@
+{
+  "hrvSummary": {
+    "calendarDate": "2026-12-14",
+    "lastNightAvg": 46,
+    "weeklyAvg": 40
+  },
+  "hrvReadings": [
+    { "hrvValue": 42, "readingTimeGMT": "2026-12-13T23:05:00.0" },
+    { "hrvValue": 50, "readingTimeGMT": "2026-12-14T00:10:00Z" },
+    { "hrvValue": null, "readingTimeGMT": "2026-12-14T01:15:00.0" }
+  ]
+}

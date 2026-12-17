@@ -191,6 +191,7 @@ private fun ReadyContent(state: HealthUiState, viewModel: HealthViewModel) {
                     today = today,
                     kind = state.openMetric,
                     onBack = viewModel::closeMetric,
+                    onRequestHeartRate = viewModel::ensureHeartRateSeries,
                 )
             }
 

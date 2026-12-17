@@ -26,7 +26,9 @@
     "hrTimeInZone_4": 0.0,
     "hrTimeInZone_5": 0.0,
     "startLatitude": 0.0,
-    "startLongitude": 0.0
+    "startLongitude": 0.0,
+    "isFavorite": true,
+    "isPR": true
   },
   {
     "activityId": 900001,
@@ -43,7 +45,9 @@
     "aerobicTrainingEffect": 3.2,
     "anaerobicTrainingEffect": 0.4,
     "trainingEffectLabel": "TEMPO",
-    "activityTrainingLoad": 88.5
+    "activityTrainingLoad": 88.5,
+    "favorite": true,
+    "pr": true
   },
   {
     "activityId": 900003,

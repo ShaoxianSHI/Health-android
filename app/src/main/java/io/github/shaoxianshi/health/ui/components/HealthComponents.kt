@@ -52,6 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.shaoxianshi.health.core.model.SleepRecord
+import io.github.shaoxianshi.health.ui.theme.formatDecimal
+import io.github.shaoxianshi.health.ui.theme.formatMinutesCompact
 import kotlin.math.abs
 
 val CardShape = RoundedCornerShape(14.dp)
@@ -187,6 +190,67 @@ fun SectionHeader(
         )
         trailing?.invoke()
     }
+}
+
+data class StatItem(
+    val label: String,
+    val value: String,
+)
+
+@Composable
+fun StatGrid(
+    items: List<StatItem>,
+    modifier: Modifier = Modifier,
+    columns: Int = 3,
+) {
+    if (items.isEmpty()) return
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        items.chunked(columns).forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                row.forEach { item ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "${item.label} ${item.value}"
+                            },
+                    ) {
+                        Text(
+                            text = item.value,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                repeat(columns - row.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+fun sleepDetailStats(sleep: SleepRecord): List<StatItem> = buildList {
+    sleep.needMinutes?.let { add(StatItem("睡眠需求", formatMinutesCompact(it))) }
+    sleep.napMinutes?.let { add(StatItem("午睡", formatMinutesCompact(it))) }
+    sleep.avgHeartRate?.let { add(StatItem("睡眠心率", "${formatDecimal(it, 0)} bpm")) }
+    sleep.avgStress?.let { add(StatItem("睡眠压力", formatDecimal(it, 0))) }
+    sleep.avgRespiration?.let { add(StatItem("睡眠呼吸", "${formatDecimal(it, 1)} 次/分")) }
+    sleep.awakeCount?.let { add(StatItem("清醒次数", "$it 次")) }
 }
 
 @Composable

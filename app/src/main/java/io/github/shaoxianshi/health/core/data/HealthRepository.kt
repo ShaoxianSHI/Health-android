@@ -10,9 +10,12 @@ import io.github.shaoxianshi.health.core.data.settings.maskApiKey
 import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.core.model.DateRange
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
+import io.github.shaoxianshi.health.core.model.HeartRateSeries
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
 
 /** API Key 被撤销、过期或无权访问。需要用户回 Garmin Connect 重新创建 Key。 */
@@ -87,6 +90,25 @@ class HealthRepository(
         val activities = splitRange(from, to, maxDays = 60).flatMap { range ->
             fetchAllActivities(range)
         }
+        // 日内曲线按天拉取，只在本次范围包含“今天”时补一条，避免历史月份同步发 30+ 次请求。
+        // 这些曲线是增强数据，单个失败不阻塞其余健康数据同步。
+        val today = Instant.ofEpochMilli(nowMillis()).atZone(profile.zoneId).toLocalDate()
+        val includeToday = today in from..to
+        val heartRateSeries = if (includeToday) {
+            optionalFetch { withToken { token -> api.fetchHeartRateSeries(token, today) } }
+        } else {
+            null
+        }
+        val spo2Series = if (includeToday) {
+            optionalFetch { withToken { token -> api.fetchSpo2Series(token, today) } }
+        } else {
+            null
+        }
+        val hrvSeries = if (includeToday) {
+            optionalFetch { withToken { token -> api.fetchHrvSeries(token, today) } }
+        } else {
+            null
+        }
 
         val ranges = mergeRanges(base.loadedRanges, DateRange(from, to))
         val merged = HealthSnapshot(
@@ -97,6 +119,13 @@ class HealthRepository(
             activities = (base.activities.filterOutRange(from, to) { it.date } + activities)
                 .distinctBy { it.id }
                 .sortedByDescending { it.start },
+            heartRateSeries = mergeHeartRateSeries(
+                existing = base.heartRateSeries,
+                fetched = heartRateSeries,
+                keepFrom = today.minusDays(HEART_RATE_KEEP_DAYS),
+            ),
+            spo2Series = spo2Series?.let { listOf(it) } ?: base.spo2Series,
+            hrvSeries = hrvSeries?.let { listOf(it) } ?: base.hrvSeries,
             loadedRanges = ranges,
             loadedFrom = ranges.minOfOrNull { it.from },
             loadedTo = ranges.maxOfOrNull { it.to },
@@ -104,6 +133,27 @@ class HealthRepository(
         )
         cache.write(merged)
         return merged
+    }
+
+    /** 按需补拉某一天的心率曲线并写入快照；已缓存或无数据时保持原快照。 */
+    suspend fun loadHeartRateSeries(snapshot: HealthSnapshot, date: LocalDate): HealthSnapshot {
+        if (snapshot.heartRateOn(date) != null) return snapshot
+        val series = optionalFetch { withToken { token -> api.fetchHeartRateSeries(token, date) } }
+            ?: return snapshot
+        val hasData = series.samples.isNotEmpty() ||
+            series.minHeartRate != null ||
+            series.maxHeartRate != null ||
+            series.restingHeartRate != null
+        if (!hasData) return snapshot
+        val updated = snapshot.copy(
+            heartRateSeries = mergeHeartRateSeries(
+                existing = snapshot.heartRateSeries,
+                fetched = series,
+                keepFrom = date.minusDays(HEART_RATE_KEEP_DAYS),
+            ),
+        )
+        cache.write(updated)
+        return updated
     }
 
     suspend fun disconnect() = withContext(ioDispatcher) {
@@ -135,6 +185,14 @@ class HealthRepository(
                 throw e2
             }
         }
+    }
+
+    private suspend fun <T> optionalFetch(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** 活动列表每页最多 100 条；按 start 翻页，单个分片最多翻 5 页（500 条）。 */
@@ -176,9 +234,23 @@ class HealthRepository(
         const val TOKEN_REFRESH_MARGIN_MS = 5L * 60L * 1000L
         const val ACTIVITY_PAGE_SIZE = 100
         const val MAX_ACTIVITY_PAGES = 5
+        const val HEART_RATE_KEEP_DAYS = 60L
 
         fun normalizeApiKey(raw: String): String = raw.filterNot { it.isWhitespace() }
     }
+}
+
+private fun mergeHeartRateSeries(
+    existing: List<HeartRateSeries>,
+    fetched: HeartRateSeries?,
+    keepFrom: LocalDate,
+): List<HeartRateSeries> {
+    val merged = if (fetched != null) {
+        existing.filter { it.date != fetched.date } + fetched
+    } else {
+        existing
+    }
+    return merged.filter { !it.date.isBefore(keepFrom) }.sortedBy { it.date }
 }
 
 internal fun splitRange(from: LocalDate, to: LocalDate, maxDays: Int): List<DateRange> {

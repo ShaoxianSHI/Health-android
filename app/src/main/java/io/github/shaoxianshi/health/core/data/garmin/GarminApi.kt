@@ -2,8 +2,11 @@ package io.github.shaoxianshi.health.core.data.garmin
 
 import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.core.model.DailyHealth
+import io.github.shaoxianshi.health.core.model.HeartRateSeries
 import io.github.shaoxianshi.health.core.model.HrvRecord
+import io.github.shaoxianshi.health.core.model.HrvSeries
 import io.github.shaoxianshi.health.core.model.SleepRecord
+import io.github.shaoxianshi.health.core.model.SpO2Series
 import io.github.shaoxianshi.health.core.model.UserProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -128,10 +131,22 @@ class GarminApi(
         )
     }
 
-    /** 某天的全天心率采样，用于后续的详情曲线。 */
-    suspend fun fetchHeartRateSeries(token: String, date: LocalDate): List<Pair<Long, Int>> = parse("heart rate") {
+    /** 某天的全天心率采样，用于详情页的日内曲线。 */
+    suspend fun fetchHeartRateSeries(token: String, date: LocalDate): HeartRateSeries = parse("heart rate") {
         val json = getJson("/wellness-service/wellness/dailyHeartRate?date=$date", token)
-        GarminParser.parseHeartRateValues(json)
+        GarminParser.parseHeartRateSeries(json, date)
+    }
+
+    /** 某天的血氧小时均值曲线。 */
+    suspend fun fetchSpo2Series(token: String, date: LocalDate): SpO2Series = parse("spo2") {
+        val json = getJson("/wellness-service/wellness/daily/spo2acclimation/$date", token)
+        GarminParser.parseSpo2Series(json, date)
+    }
+
+    /** 某晚的 HRV 5 分钟采样曲线（按醒来日期）。 */
+    suspend fun fetchHrvSeries(token: String, date: LocalDate): HrvSeries = parse("hrv detail") {
+        val json = getJson("/hrv-service/hrv/$date", token)
+        GarminParser.parseHrvSeries(json, date)
     }
 
     private suspend fun getJson(path: String, token: String): String = withContext(Dispatchers.IO) {

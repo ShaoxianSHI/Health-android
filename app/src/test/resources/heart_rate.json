@@ -1,0 +1,13 @@
+{
+  "calendarDate": "2026-12-14",
+  "maxHeartRate": 106,
+  "minHeartRate": 48,
+  "restingHeartRate": 55,
+  "heartRateValues": [
+    [1797210000000, 60],
+    [1797210120000, 62],
+    null,
+    [1797210240000, null],
+    [1797210360000, 70]
+  ]
+}
