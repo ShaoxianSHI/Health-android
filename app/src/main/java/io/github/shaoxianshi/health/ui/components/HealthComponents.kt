@@ -139,7 +139,7 @@ fun PageHeader(
     val context = LocalContext.current
     val density = LocalDensity.current
     val garminIcon = remember(context, density) {
-        GarminConnectLauncher.loadAppIcon(context, with(density) { 24.dp.roundToPx() })?.asImageBitmap()
+        GarminConnectLauncher.loadAppIcon(context, with(density) { 20.dp.roundToPx() })?.asImageBitmap()
     }
     Column(
         modifier = modifier
@@ -185,8 +185,8 @@ fun PageHeader(
                         contentDescription = "打开 Garmin Connect",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(24.dp)
-                            .clip(RoundedCornerShape(6.dp)),
+                            .size(20.dp)
+                            .clip(RoundedCornerShape(5.dp)),
                     )
                 } else {
                     Icon(
