@@ -23,30 +23,32 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MonitorHeart
-import androidx.compose.material.icons.filled.Mood
-import androidx.compose.material.icons.filled.Notes
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Route
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Terrain
-import androidx.compose.material.icons.filled.Timelapse
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.ElectricBolt
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.Mood
+import androidx.compose.material.icons.rounded.Notes
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +65,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,17 +91,15 @@ import io.github.shaoxianshi.health.ui.theme.formatSignedInt
 import io.github.shaoxianshi.health.ui.theme.trainingEffectLabel
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private data class DetailStat(
+private data class MetricCell(
     val icon: ImageVector,
-    val tint: Color,
+    val label: String,
     val value: String,
     val unit: String? = null,
-    val description: String,
 )
 
 @Composable
@@ -137,7 +136,7 @@ fun ActivityDetailScreen(
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "返回",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp),
@@ -162,13 +161,23 @@ fun ActivityDetailScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             ActivityHeroCard(activity = activity, imperial = imperial)
-            val stats = buildStats(activity, imperial)
-            if (stats.isNotEmpty()) {
-                CoreMetricsCard(stats = stats)
+
+            val dataCells = buildDataCells(activity, imperial)
+            if (dataCells.isNotEmpty()) {
+                MetricSectionCard(title = "运动数据", cells = dataCells)
             }
-            if (activity.aerobicTrainingEffect != null || activity.anaerobicTrainingEffect != null) {
-                TrainingEffectCard(activity = activity)
+
+            val trainingCells = buildTrainingCells(activity)
+            val hasTrainingEffect = activity.aerobicTrainingEffect != null ||
+                activity.anaerobicTrainingEffect != null
+            if (hasTrainingEffect || trainingCells.isNotEmpty()) {
+                TrainingAndFeelingCard(
+                    activity = activity,
+                    cells = trainingCells,
+                    hasTrainingEffect = hasTrainingEffect,
+                )
             }
+
             if (activity.hasHeartRateZones) {
                 val zoneConfig = heartRateZones.firstOrNull {
                     it.sport.equals(activity.typeKey, ignoreCase = true)
@@ -230,7 +239,7 @@ private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
                             modifier = Modifier.size(36.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Map,
+                                imageVector = Icons.Rounded.Map,
                                 contentDescription = "在地图中打开运动起点",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp),
@@ -250,7 +259,7 @@ private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
                         if (activity.isFavorite) {
                             Pill(
                                 text = "收藏",
-                                icon = Icons.Default.Star,
+                                icon = Icons.Rounded.Star,
                                 containerColor = MetricColors.intensity.copy(alpha = 0.14f),
                                 contentColor = MetricColors.intensity,
                             )
@@ -258,7 +267,7 @@ private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
                         if (activity.isPr) {
                             Pill(
                                 text = "个人纪录",
-                                icon = Icons.Default.EmojiEvents,
+                                icon = Icons.Rounded.EmojiEvents,
                                 containerColor = MetricColors.steps.copy(alpha = 0.14f),
                                 contentColor = MetricColors.steps,
                             )
@@ -271,7 +280,7 @@ private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.Place,
+                    imageVector = Icons.Rounded.Place,
                     contentDescription = "地点",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(15.dp),
@@ -290,7 +299,7 @@ private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.Top) {
                 Icon(
-                    imageVector = Icons.Default.Notes,
+                    imageVector = Icons.Rounded.Notes,
                     contentDescription = "备注",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -391,330 +400,358 @@ private fun ActivityRoutePreview(
     }
 }
 
-private fun buildStats(activity: ActivityRecord, imperial: Boolean): List<DetailStat?> {
+private fun buildDataCells(activity: ActivityRecord, imperial: Boolean): List<MetricCell> = buildList {
     val isFootSport = activity.typeKey in setOf(
         "running", "trail_running", "treadmill_running", "track_running",
         "walking", "hiking", "generic",
     )
-    val singles = mutableListOf<DetailStat>()
-    val pairs = mutableListOf<Pair<DetailStat, DetailStat>>()
 
-    fun addPairOrSingles(first: DetailStat?, second: DetailStat?) {
-        if (first != null && second != null) {
-            pairs += first to second
-        } else {
-            first?.let { singles += it }
-            second?.let { singles += it }
-        }
-    }
-
-    // 时间类：两个时间成对放到第 2、3 列；三个时间时保留主要用时在第 1 列，
-    // 另外两个（移动用时、总经过时间）成对。
-    val durationStat = DetailStat(
-        icon = Icons.Default.Timer,
-        tint = MetricColors.neutral,
-        value = formatClockDuration(activity.durationSeconds),
-        description = "用时",
-    )
-    val movingStat = activity.movingSeconds?.takeIf { it > 0 }?.let {
-        if (activity.durationSeconds != null && kotlin.math.abs(it - activity.durationSeconds) > 30) {
-            DetailStat(
-                icon = Icons.Default.Timelapse,
-                tint = MetricColors.neutral,
-                value = formatClockDuration(it),
-                description = "移动用时",
-            )
-        } else {
-            null
-        }
-    }
-    val elapsedStat = activity.elapsedSeconds?.takeIf { it > 0 }?.let {
-        val duration = activity.durationSeconds
-        if (duration == null || kotlin.math.abs(it - duration) > 30) {
-            DetailStat(
-                icon = Icons.Default.Schedule,
-                tint = MetricColors.neutral,
-                value = formatClockDuration(it),
-                description = "总经过时间",
-            )
-        } else {
-            null
-        }
-    }
-    val timeStats = listOfNotNull(durationStat, movingStat, elapsedStat)
-    if (timeStats.size != 2) {
-        singles += durationStat
-    }
     if (activity.distanceMeters != null && activity.distanceMeters > 1.0) {
-        singles += DetailStat(
-            icon = Icons.Default.Route,
-            tint = MetricColors.distance,
-            value = formatDecimal(distanceValue(activity.distanceMeters, imperial), 2),
-            unit = distanceUnit(imperial),
-            description = "距离",
+        add(
+            MetricCell(
+                icon = Icons.Rounded.Route,
+                label = "距离",
+                value = formatDecimal(distanceValue(activity.distanceMeters, imperial), 2),
+                unit = distanceUnit(imperial),
+            ),
         )
     }
-    when (timeStats.size) {
-        3 -> pairs += timeStats[1] to timeStats[2]
-        2 -> pairs += timeStats[0] to timeStats[1]
-        else -> Unit
+    add(
+        MetricCell(
+            icon = Icons.Rounded.Timer,
+            label = "用时",
+            value = formatClockDuration(activity.durationSeconds),
+        ),
+    )
+    val moving = activity.movingSeconds?.takeIf { it > 0 }?.takeIf {
+        activity.durationSeconds != null && kotlin.math.abs(it - activity.durationSeconds) > 30
+    }
+    if (moving != null) {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.HourglassBottom,
+                label = "移动用时",
+                value = formatClockDuration(moving),
+            ),
+        )
+    }
+    val elapsed = activity.elapsedSeconds?.takeIf { it > 0 }?.takeIf {
+        val duration = activity.durationSeconds
+        duration == null || kotlin.math.abs(it - duration) > 30
+    }
+    if (elapsed != null) {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.Schedule,
+                label = "总经过时间",
+                value = formatClockDuration(elapsed),
+            ),
+        )
     }
 
-    // 速度类：平均速度/配速 + 最高速度。
-    val averageSpeedStat = activity.averageSpeedMps?.takeIf { it > 0 }?.let { speed ->
-        if (isFootSport) {
-            val full = formatPaceOrSpeed(activity.typeKey, speed, imperial)
-            val pieces = full.split(' ', limit = 2)
-            val unit = pieces.getOrNull(1) ?: if (imperial) "/mi" else "/km"
-            DetailStat(
-                icon = Icons.Default.Speed,
-                tint = MetricColors.respiration,
-                value = pieces[0],
+    val avgSpeed = activity.averageSpeedMps?.takeIf { it > 0 }
+    if (avgSpeed != null) {
+        val (value, unit) = speedValue(activity.typeKey, avgSpeed, imperial, isFootSport)
+        add(
+            MetricCell(
+                icon = Icons.Rounded.Speed,
+                label = if (isFootSport) "平均配速" else "平均速度",
+                value = value,
                 unit = unit,
-                description = "平均配速",
-            )
-        } else {
-            DetailStat(
-                icon = Icons.Default.Speed,
-                tint = MetricColors.respiration,
-                value = formatDecimal(if (imperial) speed * 2.236936 else speed * 3.6, 1),
-                unit = if (imperial) "mph" else "km/h",
-                description = "平均速度",
-            )
-        }
-    }
-    val maxSpeedStat = activity.maxSpeedMps?.takeIf { it > 0 }?.let { speed ->
-        DetailStat(
-            icon = Icons.AutoMirrored.Filled.TrendingUp,
-            tint = MetricColors.respiration,
-            value = formatDecimal(if (imperial) speed * 2.236936 else speed * 3.6, 1),
-            unit = if (imperial) "mph" else "km/h",
-            description = "最高速度",
+            ),
         )
     }
-    addPairOrSingles(averageSpeedStat, maxSpeedStat)
-
-    // 平均移动速度/配速：只有和整体平均速度差异明显时才单独展示，避免重复堆数字。
-    activity.averageMovingSpeedMps?.takeIf { it > 0 }?.let { movingSpeed ->
-        val overall = activity.averageSpeedMps
-        if (overall == null || abs(movingSpeed - overall) > 0.05) {
-            if (isFootSport) {
-                val full = formatPaceOrSpeed(activity.typeKey, movingSpeed, imperial)
-                val pieces = full.split(' ', limit = 2)
-                singles += DetailStat(
-                    icon = Icons.Default.Speed,
-                    tint = MetricColors.respiration,
-                    value = pieces[0],
-                    unit = pieces.getOrNull(1) ?: if (imperial) "/mi" else "/km",
-                    description = "移动平均配速",
-                )
-            } else {
-                singles += DetailStat(
-                    icon = Icons.Default.Speed,
-                    tint = MetricColors.respiration,
-                    value = formatDecimal(if (imperial) movingSpeed * 2.236936 else movingSpeed * 3.6, 1),
-                    unit = if (imperial) "mph" else "km/h",
-                    description = "移动平均速度",
-                )
-            }
-        }
+    val maxSpeed = activity.maxSpeedMps?.takeIf { it > 0 }
+    if (maxSpeed != null) {
+        val (value, unit) = speedValue(activity.typeKey, maxSpeed, imperial, isFootSport)
+        add(
+            MetricCell(
+                icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                label = if (isFootSport) "最高配速" else "最高速度",
+                value = value,
+                unit = unit,
+            ),
+        )
     }
 
-    // 心率类：平均心率 + 最大心率固定成对。
-    pairs += DetailStat(
-        icon = Icons.Default.FavoriteBorder,
-        tint = MetricColors.heart,
-        value = activity.averageHeartRate?.let { formatDecimal(it, 0) } ?: "—",
-        unit = if (activity.averageHeartRate != null) "bpm" else null,
-        description = "平均心率",
-    ) to DetailStat(
-        icon = Icons.Default.Favorite,
-        tint = MetricColors.heart,
-        value = activity.maxHeartRate?.let { formatDecimal(it, 0) } ?: "—",
-        unit = if (activity.maxHeartRate != null) "bpm" else null,
-        description = "最大心率",
-    )
-
-    singles += DetailStat(
-        icon = Icons.Default.LocalFireDepartment,
-        tint = MetricColors.calories,
-        value = activity.calories?.let { formatInt(it.roundToInt()) } ?: "—",
-        unit = if (activity.calories != null) "千卡" else null,
-        description = "热量",
-    )
-    activity.trainingLoad?.let {
-        singles += DetailStat(
-            icon = Icons.Default.Bolt,
-            tint = MetricColors.intensity,
-            value = formatDecimal(it, 0),
-            description = "训练负荷",
+    activity.averageHeartRate?.let {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.MonitorHeart,
+                label = "平均心率",
+                value = formatDecimal(it, 0),
+                unit = "bpm",
+            ),
+        )
+    }
+    activity.maxHeartRate?.let {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.Favorite,
+                label = "最高心率",
+                value = formatDecimal(it, 0),
+                unit = "bpm",
+            ),
         )
     }
     activity.minHeartRate?.takeIf { it > 0 }?.let {
-        singles += DetailStat(
-            icon = Icons.Default.MonitorHeart,
-            tint = MetricColors.heart,
-            value = formatDecimal(it, 0),
-            unit = "bpm",
-            description = "最低心率",
-        )
-    }
-    activity.intensityMinutesWeighted?.takeIf { it > 0 }?.let {
-        singles += DetailStat(
-            icon = Icons.Default.Whatshot,
-            tint = MetricColors.intensity,
-            value = it.toString(),
-            unit = "分钟",
-            description = "强度分钟",
-        )
-    }
-    // Garmin 把 RPE 1–10 存成 10–100；展示时换算回 1–10 并标明 / 10。
-    activity.directWorkoutRpe?.takeIf { it >= 10 }?.let { raw ->
-        val rpeText = if (raw % 10 == 0) (raw / 10).toString() else formatDecimal(raw / 10.0, 1)
-        singles += DetailStat(
-            icon = Icons.Default.FitnessCenter,
-            tint = MetricColors.stress,
-            value = rpeText,
-            unit = "/ 10",
-            description = "自觉用力程度 RPE",
-        )
-    }
-    activity.directWorkoutFeel?.let { feel ->
-        singles += DetailStat(
-            icon = Icons.Default.Mood,
-            tint = MetricColors.hrv,
-            value = workoutFeelLabel(feel),
-            description = "主观感受",
-        )
-    }
-    activity.waterEstimatedMl?.takeIf { it > 0 }?.let {
-        singles += DetailStat(
-            icon = Icons.Default.WaterDrop,
-            tint = MetricColors.hydration,
-            value = formatInt(it.roundToInt()),
-            unit = "ml",
-            description = "预计饮水",
+        add(
+            MetricCell(
+                icon = Icons.Rounded.FavoriteBorder,
+                label = "最低心率",
+                value = formatDecimal(it, 0),
+                unit = "bpm",
+            ),
         )
     }
 
-    // 海拔类：累计爬升 + 累计下降。
-    val elevationGainStat = activity.elevationGainMeters?.takeIf { it > 0 }?.let {
-        DetailStat(
-            icon = Icons.Default.Terrain,
-            tint = MetricColors.bodyBattery,
-            value = formatInt(it.roundToInt()),
-            unit = "米",
-            description = "累计爬升",
+    activity.elevationGainMeters?.takeIf { it > 0 }?.let {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.Terrain,
+                label = "累计爬升",
+                value = formatInt(it.roundToInt()),
+                unit = "米",
+            ),
         )
     }
-    val elevationLossStat = activity.elevationLossMeters?.takeIf { it > 0 }?.let {
-        DetailStat(
-            icon = Icons.Default.Terrain,
-            tint = MetricColors.distance,
-            value = formatInt(it.roundToInt()),
-            unit = "米",
-            description = "累计下降",
+    activity.elevationLossMeters?.takeIf { it > 0 }?.let {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.Terrain,
+                label = "累计下降",
+                value = formatInt(it.roundToInt()),
+                unit = "米",
+            ),
         )
     }
-    addPairOrSingles(elevationGainStat, elevationLossStat)
     val minElevation = activity.minElevationMeters
     val maxElevation = activity.maxElevationMeters
     if (minElevation != null && maxElevation != null) {
-        singles += DetailStat(
-            icon = Icons.Default.Terrain,
-            tint = MetricColors.bodyBattery,
-            value = "${formatInt(minElevation.roundToInt())}–${formatInt(maxElevation.roundToInt())}",
-            unit = "米",
-            description = "海拔范围",
+        add(
+            MetricCell(
+                icon = Icons.Rounded.Terrain,
+                label = "海拔范围",
+                value = "${formatInt(minElevation.roundToInt())}–${formatInt(maxElevation.roundToInt())}",
+                unit = "米",
+            ),
         )
     } else {
         activity.averageElevationMeters?.let {
-            singles += DetailStat(
-                icon = Icons.Default.Terrain,
-                tint = MetricColors.bodyBattery,
-                value = formatInt(it.roundToInt()),
-                unit = "米",
-                description = "平均海拔",
+            add(
+                MetricCell(
+                    icon = Icons.Rounded.Terrain,
+                    label = "平均海拔",
+                    value = formatInt(it.roundToInt()),
+                    unit = "米",
+                ),
             )
         }
     }
 
     activity.cadence?.takeIf { it > 0 }?.let {
         val cycling = activity.typeKey.contains("cycl")
-        singles += DetailStat(
-            icon = Icons.AutoMirrored.Filled.DirectionsRun,
-            tint = MetricColors.stress,
-            value = formatDecimal(it, 0),
-            unit = if (cycling) "rpm" else "步/分",
-            description = if (cycling) "平均踏频" else "平均步频",
+        add(
+            MetricCell(
+                icon = Icons.Rounded.Autorenew,
+                label = if (cycling) "平均踏频" else "平均步频",
+                value = formatDecimal(it, 0),
+                unit = if (cycling) "rpm" else "步/分",
+            ),
         )
     }
+    activity.averagePowerWatts?.takeIf { it > 0 }?.let {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.ElectricBolt,
+                label = "平均功率",
+                value = formatInt(it.roundToInt()),
+                unit = "瓦",
+            ),
+        )
+    }
+    activity.normalizedPowerWatts?.takeIf { it > 0 }?.let {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.ElectricBolt,
+                label = "标准化功率",
+                value = formatInt(it.roundToInt()),
+                unit = "瓦",
+            ),
+        )
+    }
+    activity.waterEstimatedMl?.takeIf { it > 0 }?.let {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.WaterDrop,
+                label = "预计饮水",
+                value = formatInt(it.roundToInt()),
+                unit = "ml",
+            ),
+        )
+    }
+}
 
-    // 功率类：平均功率 + 标准化功率。
-    val averagePowerStat = activity.averagePowerWatts?.takeIf { it > 0 }?.let {
-        DetailStat(
-            icon = Icons.Default.Bolt,
-            tint = MetricColors.intensity,
-            value = formatInt(it.roundToInt()),
-            unit = "瓦",
-            description = "平均功率",
+private fun buildTrainingCells(activity: ActivityRecord): List<MetricCell> = buildList {
+    activity.calories?.let {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.LocalFireDepartment,
+                label = "热量",
+                value = formatInt(it.roundToInt()),
+                unit = "千卡",
+            ),
         )
     }
-    val normalizedPowerStat = activity.normalizedPowerWatts?.takeIf { it > 0 }?.let {
-        DetailStat(
-            icon = Icons.Default.Bolt,
-            tint = MetricColors.intensity,
-            value = formatInt(it.roundToInt()),
-            unit = "瓦",
-            description = "标准化功率",
+    activity.trainingLoad?.let {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.Bolt,
+                label = "训练负荷",
+                value = formatDecimal(it, 0),
+            ),
         )
     }
-    addPairOrSingles(averagePowerStat, normalizedPowerStat)
-
+    activity.intensityMinutesWeighted?.takeIf { it > 0 }?.let {
+        add(
+            MetricCell(
+                icon = Icons.Rounded.DirectionsRun,
+                label = "强度分钟",
+                value = it.toString(),
+                unit = "分钟",
+            ),
+        )
+    }
     activity.bodyBatteryDelta?.let {
-        singles += DetailStat(
-            icon = Icons.Default.BatteryChargingFull,
-            tint = MetricColors.bodyBattery,
-            value = formatSignedInt(it),
-            description = "身体电量影响",
+        add(
+            MetricCell(
+                icon = Icons.Rounded.BatteryChargingFull,
+                label = "身体电量影响",
+                value = formatSignedInt(it),
+            ),
         )
     }
+    // Garmin 把 RPE 1–10 存成 10–100；展示时换算回 1–10 并标明 / 10。
+    activity.directWorkoutRpe?.takeIf { it >= 10 }?.let { raw ->
+        val rpeText = if (raw % 10 == 0) (raw / 10).toString() else formatDecimal(raw / 10.0, 1)
+        add(
+            MetricCell(
+                icon = Icons.Rounded.FitnessCenter,
+                label = "用力程度 RPE",
+                value = rpeText,
+                unit = "/ 10",
+            ),
+        )
+    }
+    activity.directWorkoutFeel?.let { feel ->
+        add(
+            MetricCell(
+                icon = Icons.Rounded.Mood,
+                label = "主观感受",
+                value = workoutFeelLabel(feel),
+            ),
+        )
+    }
+}
 
-    // 每行固定 [单独指标, 配对指标1, 配对指标2]；没有单独指标时第一列留空。
-    val result = mutableListOf<DetailStat?>()
-    var singleIndex = 0
-    for ((first, second) in pairs) {
-        result += singles.getOrNull(singleIndex)
-        singleIndex += 1
-        result += first
-        result += second
+/** 把速度格式化为（数值, 单位）；跑步/步行显示配速，其余显示速度。 */
+private fun speedValue(
+    typeKey: String,
+    speedMps: Double,
+    imperial: Boolean,
+    isFootSport: Boolean,
+): Pair<String, String> {
+    if (isFootSport) {
+        val full = formatPaceOrSpeed(typeKey, speedMps, imperial)
+        val pieces = full.split(' ', limit = 2)
+        return pieces[0] to (pieces.getOrNull(1) ?: if (imperial) "/mi" else "/km")
     }
-    while (singleIndex < singles.size) {
-        result += singles[singleIndex]
-        singleIndex += 1
-    }
-    return result
+    val value = formatDecimal(if (imperial) speedMps * 2.236936 else speedMps * 3.6, 1)
+    return value to if (imperial) "mph" else "km/h"
 }
 
 @Composable
-private fun CoreMetricsCard(stats: List<DetailStat?>) {
+private fun MetricSectionCard(title: String, cells: List<MetricCell>) {
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(16.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            stats.chunked(3).forEach { row ->
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    row.forEach { stat ->
-                        if (stat != null) {
-                            DetailStatView(stat = stat, modifier = Modifier.weight(1f))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(14.dp))
+        MetricGrid(cells = cells)
+    }
+}
+
+@Composable
+private fun TrainingAndFeelingCard(
+    activity: ActivityRecord,
+    cells: List<MetricCell>,
+    hasTrainingEffect: Boolean,
+) {
+    val tint = activityColor(activity.typeKey)
+    HealthCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Text(
+            text = "训练与感受",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (hasTrainingEffect) {
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                TrainingEffectGauge(
+                    title = "有氧",
+                    value = activity.aerobicTrainingEffect,
+                    description = activity.aerobicTrainingEffect?.let {
+                        if (activity.trainingEffectLabel != null) {
+                            trainingEffectLabel(activity.trainingEffectLabel)
                         } else {
-                            Spacer(modifier = Modifier.weight(1f))
+                            trainingEffectScaleLabel(it)
                         }
-                    }
-                    repeat(3 - row.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
+                    } ?: "暂无数据",
+                    color = tint,
+                    modifier = Modifier.weight(1f),
+                )
+                TrainingEffectGauge(
+                    title = "无氧",
+                    value = activity.anaerobicTrainingEffect,
+                    description = activity.anaerobicTrainingEffect?.let { trainingEffectScaleLabel(it) } ?: "暂无数据",
+                    color = MetricColors.heart,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        if (cells.isNotEmpty()) {
+            if (hasTrainingEffect) {
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            Spacer(Modifier.height(14.dp))
+            MetricGrid(cells = cells)
+        }
+    }
+}
+
+/**
+ * 统一的活动指标单元格：同一套 Rounded 图标、统一 16dp 尺寸与中性色，
+ * 上方是「图标 + 指标名」，下方是数值与单位，避免只靠图标猜含义。
+ */
+@Composable
+private fun MetricGrid(cells: List<MetricCell>) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        cells.chunked(2).forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                row.forEach { cell ->
+                    MetricCellView(cell = cell, modifier = Modifier.weight(1f))
+                }
+                if (row.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -722,76 +759,45 @@ private fun CoreMetricsCard(stats: List<DetailStat?>) {
 }
 
 @Composable
-private fun DetailStatView(stat: DetailStat, modifier: Modifier = Modifier) {
-    val spoken = listOfNotNull(stat.description, stat.value, stat.unit).joinToString(" ")
-    Row(
+private fun MetricCellView(cell: MetricCell, modifier: Modifier = Modifier) {
+    val spoken = listOfNotNull(cell.label, cell.value, cell.unit).joinToString(" ")
+    Column(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = stat.icon,
-            contentDescription = null,
-            tint = stat.tint,
-            modifier = Modifier.size(15.dp),
-        )
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = stat.value,
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = 17.sp,
-                fontFeatureSettings = "tnum",
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
-        if (stat.unit != null) {
-            Spacer(Modifier.width(3.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = cell.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(5.dp))
             Text(
-                text = stat.unit,
-                style = MaterialTheme.typography.labelSmall,
+                text = cell.label,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-@Composable
-private fun TrainingEffectCard(activity: ActivityRecord) {
-    val aerobic = activity.aerobicTrainingEffect
-    val anaerobic = activity.anaerobicTrainingEffect
-    val tint = activityColor(activity.typeKey)
-    HealthCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        Text(
-            text = "训练效果",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            TrainingEffectGauge(
-                title = "有氧",
-                value = aerobic,
-                description = aerobic?.let {
-                    if (activity.trainingEffectLabel != null) {
-                        trainingEffectLabel(activity.trainingEffectLabel)
-                    } else {
-                        trainingEffectScaleLabel(it)
-                    }
-                } ?: "暂无数据",
-                color = tint,
-                modifier = Modifier.weight(1f),
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = cell.value,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
             )
-            TrainingEffectGauge(
-                title = "无氧",
-                value = anaerobic,
-                description = anaerobic?.let { trainingEffectScaleLabel(it) } ?: "暂无数据",
-                color = MetricColors.heart,
-                modifier = Modifier.weight(1f),
-            )
+            if (cell.unit != null) {
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    text = cell.unit,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 3.dp),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -851,6 +857,7 @@ private fun HeartRateZonesCard(activity: ActivityRecord, config: HeartRateZoneCo
             else -> "$start+"
         }
     }
+
     val zoneColors = listOf(
         Color(0xFF32ADE6),
         Color(0xFF34C759),
