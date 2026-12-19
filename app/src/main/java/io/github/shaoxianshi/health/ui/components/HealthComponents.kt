@@ -3,6 +3,7 @@ package io.github.shaoxianshi.health.ui.components
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,9 +46,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -132,6 +137,10 @@ fun PageHeader(
     // 标题与右侧图标统一放进固定 44dp 高的行里，保证健康 / 运动 / 日历三个页面的
     // 标题基线和设置按钮位置完全一致；副标题只在这行下方追加，不再影响对齐。
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val garminIcon = remember(context, density) {
+        GarminConnectLauncher.loadAppIcon(context, with(density) { 24.dp.roundToPx() })?.asImageBitmap()
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -170,12 +179,23 @@ fun PageHeader(
                 },
                 modifier = Modifier.size(44.dp),
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = "打开 Garmin Connect",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(21.dp),
-                )
+                if (garminIcon != null) {
+                    Image(
+                        bitmap = garminIcon,
+                        contentDescription = "打开 Garmin Connect",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(6.dp)),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = "打开 Garmin Connect",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
             }
             IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
                 Icon(
