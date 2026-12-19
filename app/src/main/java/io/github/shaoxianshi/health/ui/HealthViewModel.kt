@@ -55,7 +55,9 @@ class HealthViewModel(
     private val syncMutex = Mutex()
     private val pendingHeartRateDates = mutableSetOf<LocalDate>()
     private val pendingHrvDates = mutableSetOf<LocalDate>()
+    private val pendingBodyBatteryDates = mutableSetOf<LocalDate>()
     private val pendingTrackActivityIds = mutableSetOf<Long>()
+    private val pendingDetailActivityIds = mutableSetOf<Long>()
     private var lastRequestedRange: DateRange? = null
 
     init {
@@ -310,6 +312,58 @@ class HealthViewModel(
                 }
             } finally {
                 pendingHrvDates.remove(date)
+            }
+        }
+    }
+
+    /** 指标详情里切换到某个历史日期时，按需补拉那天的身体电量日内曲线与事件。 */
+    fun ensureBodyBatteryReport(date: LocalDate) {
+        val current = _state.value
+        if (current.stage != AppStage.Ready) return
+        val snapshot = current.snapshot ?: return
+        if (snapshot.bodyBatteryOn(date) != null) return
+        if (!pendingBodyBatteryDates.add(date)) return
+        viewModelScope.launch {
+            try {
+                syncMutex.withLock {
+                    val latest = _state.value.snapshot ?: return@withLock
+                    if (latest.bodyBatteryOn(date) != null) return@withLock
+                    val updated = repository.loadBodyBatteryReport(latest, date)
+                    if (updated !== latest) {
+                        _state.update { state ->
+                            if (state.snapshot == null) state else state.copy(snapshot = updated)
+                        }
+                    }
+                }
+            } finally {
+                pendingBodyBatteryDates.remove(date)
+            }
+        }
+    }
+
+    /** 打开运动详情时按需补拉该次运动的扩展字段（RPE、最低心率、海拔极值等）。 */
+    fun ensureActivityDetail(activityId: Long) {
+        val current = _state.value
+        if (current.stage != AppStage.Ready) return
+        val snapshot = current.snapshot ?: return
+        val activity = snapshot.activity(activityId) ?: return
+        if (activity.detailLoaded) return
+        if (!pendingDetailActivityIds.add(activityId)) return
+        viewModelScope.launch {
+            try {
+                syncMutex.withLock {
+                    val latest = _state.value.snapshot ?: return@withLock
+                    val latestActivity = latest.activity(activityId) ?: return@withLock
+                    if (latestActivity.detailLoaded) return@withLock
+                    val updated = repository.loadActivityDetail(latest, activityId)
+                    if (updated !== latest) {
+                        _state.update { state ->
+                            if (state.snapshot == null) state else state.copy(snapshot = updated)
+                        }
+                    }
+                }
+            } finally {
+                pendingDetailActivityIds.remove(activityId)
             }
         }
     }

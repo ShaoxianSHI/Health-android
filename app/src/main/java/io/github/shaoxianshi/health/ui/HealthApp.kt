@@ -193,6 +193,7 @@ private fun ReadyContent(state: HealthUiState, viewModel: HealthViewModel) {
                     onBack = viewModel::closeMetric,
                     onRequestHeartRate = viewModel::ensureHeartRateSeries,
                     onRequestHrv = viewModel::ensureHrvSeries,
+                    onRequestBodyBattery = viewModel::ensureBodyBatteryReport,
                 )
             }
 
@@ -205,8 +206,10 @@ private fun ReadyContent(state: HealthUiState, viewModel: HealthViewModel) {
                     ActivityDetailScreen(
                         activity = activity,
                         imperial = snapshot.profile?.usesImperialUnits ?: false,
+                        heartRateZones = snapshot.heartRateZones,
                         onBack = viewModel::closeActivity,
                         onRequestTrack = viewModel::ensureActivityTrack,
+                        onRequestDetail = viewModel::ensureActivityDetail,
                     )
                 }
             }

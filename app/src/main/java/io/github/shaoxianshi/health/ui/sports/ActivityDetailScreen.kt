@@ -31,8 +31,12 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Mood
+import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
@@ -41,6 +45,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Timelapse
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +72,7 @@ import io.github.shaoxianshi.health.core.data.places.MapLauncher
 import io.github.shaoxianshi.health.core.data.places.MapTarget
 import io.github.shaoxianshi.health.core.model.ActivityRecord
 import io.github.shaoxianshi.health.core.model.GeoPoint
+import io.github.shaoxianshi.health.core.model.HeartRateZoneConfig
 import io.github.shaoxianshi.health.ui.components.HealthCard
 import io.github.shaoxianshi.health.ui.components.LinearProgressBar
 import io.github.shaoxianshi.health.ui.components.Pill
@@ -83,6 +90,7 @@ import io.github.shaoxianshi.health.ui.theme.formatSignedInt
 import io.github.shaoxianshi.health.ui.theme.trainingEffectLabel
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -99,10 +107,17 @@ private data class DetailStat(
 fun ActivityDetailScreen(
     activity: ActivityRecord,
     imperial: Boolean,
+    heartRateZones: List<HeartRateZoneConfig>,
     onBack: () -> Unit,
     onRequestTrack: (Long) -> Unit,
+    onRequestDetail: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    LaunchedEffect(activity.id, activity.detailLoaded) {
+        if (!activity.detailLoaded) {
+            onRequestDetail(activity.id)
+        }
+    }
     LaunchedEffect(activity.id) {
         if (activity.hasStartCoordinates && activity.routePoints.isEmpty()) {
             onRequestTrack(activity.id)
@@ -155,7 +170,12 @@ fun ActivityDetailScreen(
                 TrainingEffectCard(activity = activity)
             }
             if (activity.hasHeartRateZones) {
-                HeartRateZonesCard(activity = activity)
+                val zoneConfig = heartRateZones.firstOrNull {
+                    it.sport.equals(activity.typeKey, ignoreCase = true)
+                } ?: heartRateZones.firstOrNull {
+                    it.sport.equals("DEFAULT", ignoreCase = true)
+                } ?: heartRateZones.firstOrNull()
+                HeartRateZonesCard(activity = activity, config = zoneConfig)
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -263,6 +283,25 @@ private fun ActivityHeroCard(activity: ActivityRecord, imperial: Boolean) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        activity.description?.takeIf { it.isNotBlank() }?.let { description ->
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    imageVector = Icons.Default.Notes,
+                    contentDescription = "备注",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(15.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -455,6 +494,32 @@ private fun buildStats(activity: ActivityRecord, imperial: Boolean): List<Detail
     }
     addPairOrSingles(averageSpeedStat, maxSpeedStat)
 
+    // 平均移动速度/配速：只有和整体平均速度差异明显时才单独展示，避免重复堆数字。
+    activity.averageMovingSpeedMps?.takeIf { it > 0 }?.let { movingSpeed ->
+        val overall = activity.averageSpeedMps
+        if (overall == null || abs(movingSpeed - overall) > 0.05) {
+            if (isFootSport) {
+                val full = formatPaceOrSpeed(activity.typeKey, movingSpeed, imperial)
+                val pieces = full.split(' ', limit = 2)
+                singles += DetailStat(
+                    icon = Icons.Default.Speed,
+                    tint = MetricColors.respiration,
+                    value = pieces[0],
+                    unit = pieces.getOrNull(1) ?: if (imperial) "/mi" else "/km",
+                    description = "移动平均配速",
+                )
+            } else {
+                singles += DetailStat(
+                    icon = Icons.Default.Speed,
+                    tint = MetricColors.respiration,
+                    value = formatDecimal(if (imperial) movingSpeed * 2.236936 else movingSpeed * 3.6, 1),
+                    unit = if (imperial) "mph" else "km/h",
+                    description = "移动平均速度",
+                )
+            }
+        }
+    }
+
     // 心率类：平均心率 + 最大心率固定成对。
     pairs += DetailStat(
         icon = Icons.Default.FavoriteBorder,
@@ -485,6 +550,52 @@ private fun buildStats(activity: ActivityRecord, imperial: Boolean): List<Detail
             description = "训练负荷",
         )
     }
+    activity.minHeartRate?.takeIf { it > 0 }?.let {
+        singles += DetailStat(
+            icon = Icons.Default.MonitorHeart,
+            tint = MetricColors.heart,
+            value = formatDecimal(it, 0),
+            unit = "bpm",
+            description = "最低心率",
+        )
+    }
+    activity.intensityMinutesWeighted?.takeIf { it > 0 }?.let {
+        singles += DetailStat(
+            icon = Icons.Default.Whatshot,
+            tint = MetricColors.intensity,
+            value = it.toString(),
+            unit = "分钟",
+            description = "强度分钟",
+        )
+    }
+    // Garmin 把 RPE 1–10 存成 10–100；展示时换算回 1–10 并标明 / 10。
+    activity.directWorkoutRpe?.takeIf { it >= 10 }?.let { raw ->
+        val rpeText = if (raw % 10 == 0) (raw / 10).toString() else formatDecimal(raw / 10.0, 1)
+        singles += DetailStat(
+            icon = Icons.Default.FitnessCenter,
+            tint = MetricColors.stress,
+            value = rpeText,
+            unit = "/ 10",
+            description = "自觉用力程度 RPE",
+        )
+    }
+    activity.directWorkoutFeel?.let { feel ->
+        singles += DetailStat(
+            icon = Icons.Default.Mood,
+            tint = MetricColors.hrv,
+            value = workoutFeelLabel(feel),
+            description = "主观感受",
+        )
+    }
+    activity.waterEstimatedMl?.takeIf { it > 0 }?.let {
+        singles += DetailStat(
+            icon = Icons.Default.WaterDrop,
+            tint = MetricColors.hydration,
+            value = formatInt(it.roundToInt()),
+            unit = "ml",
+            description = "预计饮水",
+        )
+    }
 
     // 海拔类：累计爬升 + 累计下降。
     val elevationGainStat = activity.elevationGainMeters?.takeIf { it > 0 }?.let {
@@ -506,6 +617,27 @@ private fun buildStats(activity: ActivityRecord, imperial: Boolean): List<Detail
         )
     }
     addPairOrSingles(elevationGainStat, elevationLossStat)
+    val minElevation = activity.minElevationMeters
+    val maxElevation = activity.maxElevationMeters
+    if (minElevation != null && maxElevation != null) {
+        singles += DetailStat(
+            icon = Icons.Default.Terrain,
+            tint = MetricColors.bodyBattery,
+            value = "${formatInt(minElevation.roundToInt())}–${formatInt(maxElevation.roundToInt())}",
+            unit = "米",
+            description = "海拔范围",
+        )
+    } else {
+        activity.averageElevationMeters?.let {
+            singles += DetailStat(
+                icon = Icons.Default.Terrain,
+                tint = MetricColors.bodyBattery,
+                value = formatInt(it.roundToInt()),
+                unit = "米",
+                description = "平均海拔",
+            )
+        }
+    }
 
     activity.cadence?.takeIf { it > 0 }?.let {
         val cycling = activity.typeKey.contains("cycl")
@@ -705,9 +837,20 @@ private fun TrainingEffectGauge(
 }
 
 @Composable
-private fun HeartRateZonesCard(activity: ActivityRecord) {
+private fun HeartRateZonesCard(activity: ActivityRecord, config: HeartRateZoneConfig?) {
     val zones = activity.hrZoneSeconds
     val total = zones.sum().takeIf { it > 0.0 } ?: return
+    fun zoneRangeLabel(index: Int): String? {
+        val floors = config?.zoneFloors.orEmpty()
+        val start = floors.getOrNull(index) ?: return null
+        val next = floors.getOrNull(index + 1)
+        return when {
+            next != null && next > start -> "$start–${next - 1}"
+            next == null && config?.maxHeartRate != null && config.maxHeartRate > start ->
+                "$start–${config.maxHeartRate}"
+            else -> "$start+"
+        }
+    }
     val zoneColors = listOf(
         Color(0xFF32ADE6),
         Color(0xFF34C759),
@@ -760,8 +903,17 @@ private fun HeartRateZonesCard(activity: ActivityRecord) {
                         text = zoneNames[index],
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
                     )
+                    zoneRangeLabel(index)?.let { range ->
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = range,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                     Text(
                         text = formatClockDuration(seconds),
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
@@ -785,6 +937,15 @@ private fun HeartRateZonesCard(activity: ActivityRecord) {
             }
         }
     }
+}
+
+/** Garmin 主观感受：0 / 25 / 50 / 75 / 100 分别对应很弱到很强。 */
+private fun workoutFeelLabel(value: Int): String = when {
+    value <= 0 -> "很弱"
+    value <= 25 -> "较弱"
+    value <= 50 -> "一般"
+    value <= 75 -> "较强"
+    else -> "很强"
 }
 
 private fun trainingEffectScaleLabel(value: Double): String = when {

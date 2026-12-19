@@ -246,10 +246,15 @@ fun StatGrid(
 
 fun sleepDetailStats(sleep: SleepRecord): List<StatItem> = buildList {
     sleep.needMinutes?.let { add(StatItem("睡眠需求", formatMinutesCompact(it))) }
+    sleep.needBaselineMinutes?.let { add(StatItem("需求基线", formatMinutesCompact(it))) }
+    sleep.nextNeedMinutes?.let { add(StatItem("下一晚需求", formatMinutesCompact(it))) }
     sleep.napMinutes?.let { add(StatItem("午睡", formatMinutesCompact(it))) }
     sleep.avgHeartRate?.let { add(StatItem("睡眠心率", "${formatDecimal(it, 0)} bpm")) }
     sleep.avgStress?.let { add(StatItem("睡眠压力", formatDecimal(it, 0))) }
     sleep.avgRespiration?.let { add(StatItem("睡眠呼吸", "${formatDecimal(it, 1)} 次/分")) }
+    (sleep.spo2Average ?: sleep.spo2Lowest ?: sleep.spo2Highest)?.let {
+        add(StatItem("睡眠血氧", "${formatDecimal(it, 0)}%"))
+    }
     sleep.awakeCount?.let { add(StatItem("清醒次数", "$it 次")) }
 }
 

@@ -27,9 +27,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,8 +64,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.shaoxianshi.health.core.model.BodyBatteryEvent
+import io.github.shaoxianshi.health.core.model.BodyBatterySample
 import io.github.shaoxianshi.health.core.model.BodyBatterySummary
 import io.github.shaoxianshi.health.core.model.DailyHealth
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
@@ -67,14 +79,19 @@ import io.github.shaoxianshi.health.ui.components.HealthCard
 import io.github.shaoxianshi.health.ui.components.StatGrid
 import io.github.shaoxianshi.health.ui.components.StatItem
 import io.github.shaoxianshi.health.ui.components.sleepDetailStats
+import io.github.shaoxianshi.health.ui.sports.activityColor
+import io.github.shaoxianshi.health.ui.sports.activityIcon
 import io.github.shaoxianshi.health.ui.theme.formatClock
 import io.github.shaoxianshi.health.ui.theme.formatDateWithWeekday
 import io.github.shaoxianshi.health.ui.theme.formatDecimal
 import io.github.shaoxianshi.health.ui.theme.formatDistance
+import io.github.shaoxianshi.health.ui.theme.MetricColors
+import io.github.shaoxianshi.health.ui.theme.formatHoursMinutes
 import io.github.shaoxianshi.health.ui.theme.formatInt
 import io.github.shaoxianshi.health.ui.theme.formatLiters
 import io.github.shaoxianshi.health.ui.theme.formatMinutesCompact
 import io.github.shaoxianshi.health.ui.theme.formatMonthDay
+import io.github.shaoxianshi.health.ui.theme.formatSignedInt
 import io.github.shaoxianshi.health.ui.theme.hrvStatusLabel
 import io.github.shaoxianshi.health.ui.theme.sleepScoreLabel
 import io.github.shaoxianshi.health.ui.theme.stressLabel
@@ -88,6 +105,7 @@ private data class TrendPoint(val date: LocalDate, val value: Double?)
 private data class CurveSample(val timestampMillis: Long, val value: Float)
 private const val HEART_RATE_GAP_MS = 30L * 60L * 1000L
 private const val HOURLY_GAP_MS = 2L * 60L * 60L * 1000L
+private const val BODY_BATTERY_GAP_MS = 12L * 60L * 60L * 1000L
 private val SleepDeepColor = Color(0xFF4F5BC4)
 private val SleepLightColor = Color(0xFF9AA6EE)
 private val SleepRemColor = Color(0xFF56C4D6)
@@ -101,6 +119,7 @@ fun MetricDetailScreen(
     onBack: () -> Unit,
     onRequestHeartRate: (LocalDate) -> Unit,
     onRequestHrv: (LocalDate) -> Unit,
+    onRequestBodyBattery: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tint = metricColor(kind)
@@ -114,6 +133,7 @@ fun MetricDetailScreen(
     val selectedDaily = snapshot.dailyOn(selectedDate)
     val selectedSleep = snapshot.sleepOn(selectedDate)
     val selectedHrv = snapshot.hrvOn(selectedDate)
+    val selectedBodyBattery = snapshot.bodyBatteryOn(selectedDate)
     val subtitle = metricSubtitle(kind, selectedDaily, selectedSleep, selectedHrv)
     val sleepStats = if (kind == MetricKind.Sleep && selectedSleep != null) {
         sleepDetailStats(selectedSleep)
@@ -138,6 +158,9 @@ fun MetricDetailScreen(
         }
         if (kind == MetricKind.Hrv && snapshot.hrvSeriesOn(selectedDate) == null) {
             onRequestHrv(selectedDate)
+        }
+        if (kind == MetricKind.BodyBattery && snapshot.bodyBatteryOn(selectedDate) == null) {
+            onRequestBodyBattery(selectedDate)
         }
     }
 
@@ -255,6 +278,27 @@ fun MetricDetailScreen(
                 )
                 else -> Unit
             }
+            if (kind == MetricKind.BodyBattery && selectedBodyBattery != null) {
+                val dayStart = selectedDate.atStartOfDay(zone).toInstant().toEpochMilli()
+                val dayEnd = selectedDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                val daySamples = selectedBodyBattery.samples
+                    .filter { it.timestampMillis in dayStart until dayEnd }
+                    .sortedBy { it.timestampMillis }
+                if (daySamples.isNotEmpty()) {
+                    BodyBatteryCurveCard(
+                        samples = daySamples,
+                        date = selectedDate,
+                        today = today,
+                        zone = zone,
+                        color = tint,
+                        dayStartMillis = dayStart,
+                        dayEndMillis = dayEnd,
+                    )
+                }
+                if (selectedBodyBattery.events.isNotEmpty()) {
+                    BodyBatteryEventsCard(events = selectedBodyBattery.events, zone = zone)
+                }
+            }
             if (dailyStats.isNotEmpty()) {
                 DetailStatsCard(
                     title = "当日详情",
@@ -343,15 +387,36 @@ private fun SleepDetailCard(
     sleep: SleepRecord,
     stats: List<StatItem>,
 ) {
+    val hasScoreFactors = sleep.scoreDurationQualifier != null ||
+        sleep.scoreStressQualifier != null ||
+        sleep.scoreAwakeQualifier != null ||
+        sleep.scoreRestlessnessQualifier != null
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(16.dp),
     ) {
-        Text(
-            text = "睡眠详情",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "睡眠详情",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (sleep.start != null && sleep.end != null) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = "睡眠时段",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "${formatClock(sleep.start)} – ${formatClock(sleep.end)}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Spacer(Modifier.height(14.dp))
         SleepStageSegments(sleep)
         Spacer(Modifier.height(12.dp))
@@ -361,12 +426,83 @@ private fun SleepDetailCard(
             StageLegend("REM", sleep.remMinutes, SleepRemColor, Modifier.weight(1f))
             StageLegend("清醒", sleep.awakeMinutes, SleepAwakeColor, Modifier.weight(1f))
         }
+        if (hasScoreFactors) {
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                SleepScoreFactor(
+                    icon = Icons.Default.Timer,
+                    label = "时长",
+                    qualifier = sleep.scoreDurationQualifier,
+                    tint = MetricColors.sleep,
+                    modifier = Modifier.weight(1f),
+                )
+                SleepScoreFactor(
+                    icon = Icons.Default.Waves,
+                    label = "压力",
+                    qualifier = sleep.scoreStressQualifier,
+                    tint = MetricColors.stress,
+                    modifier = Modifier.weight(1f),
+                )
+                SleepScoreFactor(
+                    icon = Icons.Default.Visibility,
+                    label = "清醒",
+                    qualifier = sleep.scoreAwakeQualifier,
+                    tint = MetricColors.intensity,
+                    modifier = Modifier.weight(1f),
+                )
+                SleepScoreFactor(
+                    icon = Icons.Default.SwapVert,
+                    label = "不安",
+                    qualifier = sleep.scoreRestlessnessQualifier,
+                    tint = MetricColors.respiration,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
         if (stats.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(14.dp))
             StatGrid(items = stats, modifier = Modifier.fillMaxWidth())
         }
+    }
+}
+
+@Composable
+private fun SleepScoreFactor(
+    icon: ImageVector,
+    label: String,
+    qualifier: String?,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val spoken = "$label ${qualifier?.let { sleepScoreLabel(null, it) } ?: "暂无"}"
+    Column(
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = qualifier?.let { sleepScoreLabel(null, it) } ?: "—",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(1.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 
@@ -481,6 +617,154 @@ private fun hrvDetailStats(hrv: HrvRecord): List<StatItem> = buildList {
 
 private fun curveTitle(name: String, date: LocalDate, today: LocalDate): String =
     if (date == today) "今日${name}曲线" else "${formatMonthDay(date)} ${name}曲线"
+
+@Composable
+private fun BodyBatteryCurveCard(
+    samples: List<BodyBatterySample>,
+    date: LocalDate,
+    today: LocalDate,
+    zone: ZoneId,
+    color: Color,
+    dayStartMillis: Long,
+    dayEndMillis: Long,
+) {
+    val levels = samples.map { it.level }
+    CurveChartCard(
+        title = curveTitle("电量", date, today),
+        samples = samples.map { CurveSample(it.timestampMillis, it.level.toFloat()) },
+        xStartMillis = dayStartMillis,
+        xEndMillis = dayEndMillis,
+        xLabels = listOf("00:00", "12:00", "24:00"),
+        color = color,
+        headerValue = "最高 ${levels.max()} · 最低 ${levels.min()}",
+        emptyText = "暂无电量曲线数据",
+        description = buildString {
+            append(if (date == today) "今日身体电量曲线" else "${formatMonthDay(date)}身体电量曲线")
+            append("，最高 ${levels.max()}，最低 ${levels.min()}")
+        },
+        zone = zone,
+        fixedMin = 0f,
+        fixedMax = 100f,
+        gapMs = BODY_BATTERY_GAP_MS,
+        interactive = true,
+        interactiveUnit = "",
+    )
+}
+
+private data class BodyBatteryEventVisual(
+    val icon: ImageVector,
+    val tint: Color,
+    val title: String,
+)
+
+private fun bodyBatteryEventVisual(event: BodyBatteryEvent): BodyBatteryEventVisual {
+    return when (event.eventType.uppercase()) {
+        "SLEEP" -> BodyBatteryEventVisual(Icons.Default.Bedtime, MetricColors.sleep, "睡眠")
+        "NAP" -> BodyBatteryEventVisual(Icons.Default.Bedtime, MetricColors.sleep, "小睡")
+        "STRESS" -> BodyBatteryEventVisual(Icons.Default.Waves, MetricColors.stress, "压力")
+        "RECOVERY" -> BodyBatteryEventVisual(Icons.Default.BatteryChargingFull, MetricColors.bodyBattery, "恢复")
+        "ACTIVITY" -> {
+            val key = event.activityType?.lowercase().orEmpty()
+            BodyBatteryEventVisual(
+                icon = if (key.isNotBlank()) activityIcon(key) else Icons.AutoMirrored.Filled.DirectionsRun,
+                tint = if (key.isNotBlank()) activityColor(key) else MetricColors.steps,
+                title = event.activityName?.takeIf { it.isNotBlank() } ?: "运动",
+            )
+        }
+        else -> BodyBatteryEventVisual(
+            icon = Icons.Default.Bolt,
+            tint = MetricColors.bodyBattery,
+            title = event.eventType.lowercase().replaceFirstChar { it.uppercase() },
+        )
+    }
+}
+
+@Composable
+private fun BodyBatteryEventsCard(
+    events: List<BodyBatteryEvent>,
+    zone: ZoneId,
+) {
+    HealthCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.Bolt,
+                contentDescription = null,
+                tint = MetricColors.bodyBattery,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = "电量事件",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        events.forEachIndexed { index, event ->
+            val visual = bodyBatteryEventVisual(event)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = visual.icon,
+                    contentDescription = visual.title,
+                    tint = visual.tint,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = visual.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = buildList {
+                        event.startTimeMillis?.let { millis ->
+                            add(formatClock(Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime()))
+                        }
+                        event.durationMillis?.takeIf { it > 0 }?.let { millis ->
+                            add(formatHoursMinutes(millis / 1000.0))
+                        }
+                    }.joinToString(" · ")
+                    if (meta.isNotBlank()) {
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                event.impact?.let { impact ->
+                    Text(
+                        text = formatSignedInt(impact),
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        color = when {
+                            impact > 0 -> MetricColors.bodyBattery
+                            impact < 0 -> MetricColors.heart
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (index != events.lastIndex) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 28.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun HeartRateCurveCard(
