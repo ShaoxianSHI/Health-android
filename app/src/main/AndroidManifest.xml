@@ -15,6 +15,11 @@
         <package android:name="ru.yandex.yandexmaps" />
     </queries>
 
+    <queries>
+        <!-- 顶部 Garmin Connect 按钮：已安装 App 时直接打开，否则退回浏览器。 -->
+        <package android:name="com.garmin.android.apps.connectmobile" />
+    </queries>
+
     <application
         android:name=".HealthApplication"
         android:allowBackup="false"

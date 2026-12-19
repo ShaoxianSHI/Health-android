@@ -1,5 +1,6 @@
 package io.github.shaoxianshi.health.ui.components
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.shaoxianshi.health.core.data.garmin.GarminConnectLauncher
 import io.github.shaoxianshi.health.core.model.SleepRecord
 import io.github.shaoxianshi.health.ui.theme.formatDecimal
 import io.github.shaoxianshi.health.ui.theme.formatMinutesCompact
@@ -127,6 +131,7 @@ fun PageHeader(
     // Things 3 风格：标题直接落在分组灰底上，工具图标用蓝色线条，不加卡片底。
     // 标题与右侧图标统一放进固定 44dp 高的行里，保证健康 / 运动 / 日历三个页面的
     // 标题基线和设置按钮位置完全一致；副标题只在这行下方追加，不再影响对齐。
+    val context = LocalContext.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -156,6 +161,21 @@ fun PageHeader(
                         modifier = Modifier.size(21.dp),
                     )
                 }
+            }
+            IconButton(
+                onClick = {
+                    if (!GarminConnectLauncher.open(context)) {
+                        Toast.makeText(context, "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier.size(44.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = "打开 Garmin Connect",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(21.dp),
+                )
             }
             IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
                 Icon(
