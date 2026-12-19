@@ -125,48 +125,54 @@ fun PageHeader(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     // Things 3 风格：标题直接落在分组灰底上，工具图标用蓝色线条，不加卡片底。
-    // 同步中由下拉刷新指示器统一表达，失败时在标题栏显示断云图标，点按重试。
-    Row(
+    // 标题与右侧图标统一放进固定 44dp 高的行里，保证健康 / 运动 / 日历三个页面的
+    // 标题基线和设置按钮位置完全一致；副标题只在这行下方追加，不再影响对齐。
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(top = 8.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
             )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(1.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            trailing?.invoke()
+            if (hasSyncError && onRetrySync != null) {
+                IconButton(onClick = onRetrySync, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.CloudOff,
+                        contentDescription = "同步失败，点按重试",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
             }
-        }
-        trailing?.invoke()
-        if (hasSyncError && onRetrySync != null) {
-            IconButton(onClick = onRetrySync, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
                 Icon(
-                    imageVector = Icons.Default.CloudOff,
-                    contentDescription = "同步失败，点按重试",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(21.dp),
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "设置",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
-        IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
-            Icon(
-                imageVector = Icons.Default.Settings,
-                contentDescription = "设置",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp),
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
