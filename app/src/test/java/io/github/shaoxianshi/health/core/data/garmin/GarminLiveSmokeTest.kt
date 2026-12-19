@@ -32,11 +32,16 @@ class GarminLiveSmokeTest {
         val sleep = api.fetchSleep(token.value, from, to)
         val hrv = api.fetchHrv(token.value, from, to)
         val activities = api.fetchActivities(token.value, from, to, limit = 20)
+        val bodyBattery = api.fetchBodyBatteryReports(token.value, to, to)
+        val zones = api.fetchHeartRateZones(token.value)
+        val firstDetail = activities.firstOrNull()?.let { api.fetchActivityDetail(token.value, it.id) }
 
         assertTrue(daily.isNotEmpty() || sleep.isNotEmpty() || activities.isNotEmpty())
+        assertTrue(zones.isNotEmpty())
         println(
             "Garmin live smoke OK: daily=${daily.size}, sleep=${sleep.size}, " +
-                "hrv=${hrv.size}, activities=${activities.size}, tz=${profile.timeZoneId}",
+                "hrv=${hrv.size}, activities=${activities.size}, bodyBattery=${bodyBattery.size}, " +
+                "zones=${zones.size}, activityDetail=${firstDetail != null}, tz=${profile.timeZoneId}",
         )
     }
 }

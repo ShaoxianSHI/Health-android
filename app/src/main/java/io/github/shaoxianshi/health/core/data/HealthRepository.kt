@@ -8,6 +8,7 @@ import io.github.shaoxianshi.health.core.data.settings.CachedToken
 import io.github.shaoxianshi.health.core.data.settings.CredentialStore
 import io.github.shaoxianshi.health.core.data.settings.maskApiKey
 import io.github.shaoxianshi.health.core.model.ActivityRecord
+import io.github.shaoxianshi.health.core.model.BodyBatteryReport
 import io.github.shaoxianshi.health.core.model.DateRange
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
 import io.github.shaoxianshi.health.core.model.HeartRateSeries
@@ -110,6 +111,12 @@ class HealthRepository(
         } else {
             null
         }
+        val bodyBatteryReports = if (includeToday) {
+            optionalFetch { withToken { token -> api.fetchBodyBatteryReports(token, today, today) } }
+        } else {
+            null
+        }
+        val heartRateZones = optionalFetch { withToken { token -> api.fetchHeartRateZones(token) } }
 
         val ranges = mergeRanges(base.loadedRanges, DateRange(from, to))
         val cachedTracks = base.activities
@@ -142,6 +149,12 @@ class HealthRepository(
                 fetched = hrvSeries,
                 keepFrom = today.minusDays(HRV_KEEP_DAYS),
             ),
+            bodyBatteryReports = mergeBodyBatteryReports(
+                existing = base.bodyBatteryReports,
+                fetched = bodyBatteryReports,
+                keepFrom = today.minusDays(BODY_BATTERY_KEEP_DAYS),
+            ),
+            heartRateZones = heartRateZones?.takeIf { it.isNotEmpty() } ?: base.heartRateZones,
             loadedRanges = ranges,
             loadedFrom = ranges.minOfOrNull { it.from },
             loadedTo = ranges.maxOfOrNull { it.to },
@@ -184,6 +197,41 @@ class HealthRepository(
                 fetched = series,
                 keepFrom = date.minusDays(HRV_KEEP_DAYS),
             ),
+        )
+        cache.write(updated)
+        return updated
+    }
+
+    /** 按需补拉某天的身体电量日内曲线与事件并写入快照。 */
+    suspend fun loadBodyBatteryReport(snapshot: HealthSnapshot, date: LocalDate): HealthSnapshot {
+        if (snapshot.bodyBatteryOn(date) != null) return snapshot
+        val reports = optionalFetch { withToken { token -> api.fetchBodyBatteryReports(token, date, date) } }
+            ?: return snapshot
+        val report = reports.firstOrNull { it.date == date } ?: return snapshot
+        val hasData = report.samples.isNotEmpty() || report.events.isNotEmpty() ||
+            report.charged != null || report.drained != null
+        if (!hasData) return snapshot
+        val updated = snapshot.copy(
+            bodyBatteryReports = mergeBodyBatteryReports(
+                existing = snapshot.bodyBatteryReports,
+                fetched = listOf(report),
+                keepFrom = date.minusDays(BODY_BATTERY_KEEP_DAYS),
+            ),
+        )
+        cache.write(updated)
+        return updated
+    }
+
+    /** 按需补拉某次运动的详情字段（RPE、最低心率、海拔极值等）并写入快照。 */
+    suspend fun loadActivityDetail(snapshot: HealthSnapshot, activityId: Long): HealthSnapshot {
+        val activity = snapshot.activity(activityId) ?: return snapshot
+        if (activity.detailLoaded) return snapshot
+        val detail = optionalFetch { withToken { token -> api.fetchActivityDetail(token, activityId) } }
+            ?: return snapshot
+        val updated = snapshot.copy(
+            activities = snapshot.activities.map { item ->
+                if (item.id == activityId) item.withDetail(detail) else item
+            },
         )
         cache.write(updated)
         return updated
@@ -285,6 +333,7 @@ class HealthRepository(
         const val MAX_ACTIVITY_PAGES = 5
         const val HEART_RATE_KEEP_DAYS = 60L
         const val HRV_KEEP_DAYS = 60L
+        const val BODY_BATTERY_KEEP_DAYS = 31L
 
         fun normalizeApiKey(raw: String): String = raw.filterNot { it.isWhitespace() }
     }
@@ -310,6 +359,20 @@ private fun mergeHrvSeries(
 ): List<HrvSeries> {
     val merged = if (fetched != null) {
         existing.filter { it.date != fetched.date } + fetched
+    } else {
+        existing
+    }
+    return merged.filter { !it.date.isBefore(keepFrom) }.sortedBy { it.date }
+}
+
+private fun mergeBodyBatteryReports(
+    existing: List<BodyBatteryReport>,
+    fetched: List<BodyBatteryReport>?,
+    keepFrom: LocalDate,
+): List<BodyBatteryReport> {
+    val incoming = fetched.orEmpty()
+    val merged = if (incoming.isNotEmpty()) {
+        existing.filter { old -> incoming.none { it.date == old.date } } + incoming
     } else {
         existing
     }

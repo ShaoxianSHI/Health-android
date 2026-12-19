@@ -21,11 +21,50 @@
     "avgSleepStress": 15.0,
     "avgHeartRate": 56.0,
     "sleepScores": {
-      "totalDuration": { "qualifierKey": "FAIR" },
-      "overall": { "value": 72, "qualifierKey": "FAIR" },
-      "deepPercentage": { "value": 40, "qualifierKey": "EXCELLENT" }
+      "totalDuration": {
+        "qualifierKey": "FAIR"
+      },
+      "overall": {
+        "value": 72,
+        "qualifierKey": "FAIR"
+      },
+      "deepPercentage": {
+        "value": 40,
+        "qualifierKey": "EXCELLENT"
+      },
+      "stress": {
+        "qualifierKey": "GOOD"
+      },
+      "awakeCount": {
+        "qualifierKey": "GOOD"
+      },
+      "remPercentage": {
+        "value": 18,
+        "qualifierKey": "FAIR"
+      },
+      "lightPercentage": {
+        "value": 42,
+        "qualifierKey": "EXCELLENT"
+      },
+      "restlessness": {
+        "qualifierKey": "FAIR"
+      }
     },
-    "sleepNeed": { "baseline": 480, "actual": 530, "feedback": "HIGHLY_INCREASED" }
+    "sleepNeed": {
+      "baseline": 480,
+      "actual": 530,
+      "feedback": "HIGHLY_INCREASED"
+    },
+    "unmeasurableSleepSeconds": 0,
+    "nextSleepNeed": {
+      "baseline": 480,
+      "actual": 540,
+      "feedback": "HIGHLY_INCREASED"
+    },
+    "averageSpO2Value": 96.5,
+    "lowestSpO2Value": 93,
+    "highestSpO2Value": 99,
+    "breathingDisruptionSeverity": "LOW"
   },
   {
     "id": 1000,
@@ -42,7 +81,10 @@
     "avgHeartRate": 57.0,
     "avgSleepStress": 19.0,
     "sleepScores": {
-      "overall": { "value": 64, "qualifierKey": "FAIR" }
+      "overall": {
+        "value": 64,
+        "qualifierKey": "FAIR"
+      }
     }
   }
 ]

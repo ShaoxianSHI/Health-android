@@ -1,0 +1,21 @@
+{
+  "activityId": 900002,
+  "activityName": "骑行",
+  "description": "晚间通勤",
+  "locationName": "深圳市",
+  "metadataDTO": { "lapCount": 1, "favorite": true, "personalRecord": false },
+  "summaryDTO": {
+    "minHR": 88.0,
+    "averageMovingSpeed": 4.3,
+    "avgElevation": 28.0,
+    "minElevation": 20.0,
+    "maxElevation": 42.0,
+    "maxVerticalSpeed": 0.4,
+    "bmrCalories": 52.0,
+    "waterEstimated": 165.0,
+    "moderateIntensityMinutes": 4,
+    "vigorousIntensityMinutes": 7,
+    "directWorkoutFeel": 3,
+    "directWorkoutRpe": 6
+  }
+}

@@ -103,6 +103,16 @@ data class SleepRecord(
     val avgStress: Double? = null,
     val avgRespiration: Double? = null,
     val awakeCount: Int? = null,
+    val needBaselineMinutes: Int? = null,
+    val nextNeedMinutes: Int? = null,
+    val scoreDurationQualifier: String? = null,
+    val scoreStressQualifier: String? = null,
+    val scoreAwakeQualifier: String? = null,
+    val scoreRestlessnessQualifier: String? = null,
+    val spo2Average: Double? = null,
+    val spo2Lowest: Double? = null,
+    val spo2Highest: Double? = null,
+    val breathingDisruptionSeverity: String? = null,
 ) {
     val stageTotalMinutes: Int
         get() = (deepMinutes ?: 0) + (lightMinutes ?: 0) + (remMinutes ?: 0) + (awakeMinutes ?: 0)
@@ -137,6 +147,23 @@ data class GeoPoint(
     val longitude: Double,
 )
 
+data class ActivityDetailPatch(
+    val description: String? = null,
+    val minHeartRate: Double? = null,
+    val averageMovingSpeedMps: Double? = null,
+    val minElevationMeters: Double? = null,
+    val maxElevationMeters: Double? = null,
+    val averageElevationMeters: Double? = null,
+    val maxVerticalSpeedMps: Double? = null,
+    val bmrCalories: Double? = null,
+    val waterEstimatedMl: Double? = null,
+    val moderateIntensityMinutes: Int? = null,
+    val vigorousIntensityMinutes: Int? = null,
+    val directWorkoutFeel: Int? = null,
+    val directWorkoutRpe: Int? = null,
+    val lapCount: Int? = null,
+)
+
 data class ActivityRecord(
     val id: Long,
     val name: String,
@@ -163,6 +190,21 @@ data class ActivityRecord(
     val cadence: Double? = null,
     val averagePowerWatts: Double? = null,
     val normalizedPowerWatts: Double? = null,
+    val description: String? = null,
+    val minHeartRate: Double? = null,
+    val averageMovingSpeedMps: Double? = null,
+    val minElevationMeters: Double? = null,
+    val maxElevationMeters: Double? = null,
+    val averageElevationMeters: Double? = null,
+    val maxVerticalSpeedMps: Double? = null,
+    val bmrCalories: Double? = null,
+    val waterEstimatedMl: Double? = null,
+    val moderateIntensityMinutes: Int? = null,
+    val vigorousIntensityMinutes: Int? = null,
+    val directWorkoutFeel: Int? = null,
+    val directWorkoutRpe: Int? = null,
+    val lapCount: Int? = null,
+    val detailLoaded: Boolean = false,
     val startLatitude: Double? = null,
     val startLongitude: Double? = null,
     val locationName: String? = null,
@@ -171,6 +213,31 @@ data class ActivityRecord(
     val routePoints: List<GeoPoint> = emptyList(),
 ) {
     val date: LocalDate get() = start.toLocalDate()
+
+    val intensityMinutesWeighted: Int?
+        get() = if (moderateIntensityMinutes == null && vigorousIntensityMinutes == null) {
+            null
+        } else {
+            (moderateIntensityMinutes ?: 0) + 2 * (vigorousIntensityMinutes ?: 0)
+        }
+
+    fun withDetail(detail: ActivityDetailPatch): ActivityRecord = copy(
+        description = detail.description ?: description,
+        minHeartRate = detail.minHeartRate ?: minHeartRate,
+        averageMovingSpeedMps = detail.averageMovingSpeedMps ?: averageMovingSpeedMps,
+        minElevationMeters = detail.minElevationMeters ?: minElevationMeters,
+        maxElevationMeters = detail.maxElevationMeters ?: maxElevationMeters,
+        averageElevationMeters = detail.averageElevationMeters ?: averageElevationMeters,
+        maxVerticalSpeedMps = detail.maxVerticalSpeedMps ?: maxVerticalSpeedMps,
+        bmrCalories = detail.bmrCalories ?: bmrCalories,
+        waterEstimatedMl = detail.waterEstimatedMl ?: waterEstimatedMl,
+        moderateIntensityMinutes = detail.moderateIntensityMinutes ?: moderateIntensityMinutes,
+        vigorousIntensityMinutes = detail.vigorousIntensityMinutes ?: vigorousIntensityMinutes,
+        directWorkoutFeel = detail.directWorkoutFeel ?: directWorkoutFeel,
+        directWorkoutRpe = detail.directWorkoutRpe ?: directWorkoutRpe,
+        lapCount = detail.lapCount ?: lapCount,
+        detailLoaded = true,
+    )
 
     val hasHeartRateZones: Boolean
         get() = hrZoneSeconds.isNotEmpty() && hrZoneSeconds.sum() > 0.0
@@ -223,6 +290,37 @@ data class HrvSeries(
     val samples: List<HrvSample> = emptyList(),
 )
 
+data class BodyBatterySample(
+    val timestampMillis: Long,
+    val level: Int,
+)
+
+data class BodyBatteryEvent(
+    val eventType: String,
+    val startTimeMillis: Long? = null,
+    val durationMillis: Long? = null,
+    val impact: Int? = null,
+    val activityName: String? = null,
+    val activityType: String? = null,
+)
+
+data class BodyBatteryReport(
+    val date: LocalDate,
+    val charged: Int? = null,
+    val drained: Int? = null,
+    val samples: List<BodyBatterySample> = emptyList(),
+    val events: List<BodyBatteryEvent> = emptyList(),
+)
+
+data class HeartRateZoneConfig(
+    val sport: String = "DEFAULT",
+    val trainingMethod: String? = null,
+    val maxHeartRate: Int? = null,
+    val restingHeartRate: Int? = null,
+    val lactateThresholdHeartRate: Int? = null,
+    val zoneFloors: List<Int> = emptyList(),
+)
+
 data class DateRange(
     val from: LocalDate,
     val to: LocalDate,
@@ -243,6 +341,8 @@ data class HealthSnapshot(
     val heartRateSeries: List<HeartRateSeries> = emptyList(),
     val spo2Series: List<SpO2Series> = emptyList(),
     val hrvSeries: List<HrvSeries> = emptyList(),
+    val bodyBatteryReports: List<BodyBatteryReport> = emptyList(),
+    val heartRateZones: List<HeartRateZoneConfig> = emptyList(),
     val loadedRanges: List<DateRange> = emptyList(),
     val loadedFrom: LocalDate? = null,
     val loadedTo: LocalDate? = null,
@@ -259,6 +359,13 @@ data class HealthSnapshot(
         spo2Series.firstOrNull { it.date == date }
     fun hrvSeriesOn(date: LocalDate): HrvSeries? =
         hrvSeries.firstOrNull { it.date == date }
+    fun bodyBatteryOn(date: LocalDate): BodyBatteryReport? =
+        bodyBatteryReports.firstOrNull { it.date == date }
+
+    fun heartRateZonesFor(sport: String): HeartRateZoneConfig? =
+        heartRateZones.firstOrNull { it.sport.equals(sport, ignoreCase = true) }
+            ?: heartRateZones.firstOrNull { it.sport.equals("DEFAULT", ignoreCase = true) }
+            ?: heartRateZones.firstOrNull()
 
     fun covers(from: LocalDate, to: LocalDate): Boolean =
         loadedRanges.any { it.contains(from, to) }

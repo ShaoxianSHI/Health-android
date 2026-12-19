@@ -1,6 +1,9 @@
 package io.github.shaoxianshi.health.core.data.cache
 
 import io.github.shaoxianshi.health.core.model.ActivityRecord
+import io.github.shaoxianshi.health.core.model.BodyBatteryEvent
+import io.github.shaoxianshi.health.core.model.BodyBatteryReport
+import io.github.shaoxianshi.health.core.model.BodyBatterySample
 import io.github.shaoxianshi.health.core.model.BodyBatterySummary
 import io.github.shaoxianshi.health.core.model.DailyHealth
 import io.github.shaoxianshi.health.core.model.DateRange
@@ -8,6 +11,7 @@ import io.github.shaoxianshi.health.core.model.GeoPoint
 import io.github.shaoxianshi.health.core.model.HealthSnapshot
 import io.github.shaoxianshi.health.core.model.HeartRateSample
 import io.github.shaoxianshi.health.core.model.HeartRateSeries
+import io.github.shaoxianshi.health.core.model.HeartRateZoneConfig
 import io.github.shaoxianshi.health.core.model.HrvRecord
 import io.github.shaoxianshi.health.core.model.HrvSample
 import io.github.shaoxianshi.health.core.model.HrvSeries
@@ -28,7 +32,7 @@ import java.time.LocalDateTime
  * 等历史范围扩展到一年以上、需要按天分页查询时再迁移到 Room（见设计文档）。
  */
 object SnapshotCodec {
-    private const val VERSION = 5
+    private const val VERSION = 6
 
     fun encode(snapshot: HealthSnapshot): String {
         return JSONObject().apply {
@@ -41,6 +45,8 @@ object SnapshotCodec {
             put("heartRateSeries", JSONArray(snapshot.heartRateSeries.map(::encodeHeartRateSeries)))
             put("spo2Series", JSONArray(snapshot.spo2Series.map(::encodeSpO2Series)))
             put("hrvSeries", JSONArray(snapshot.hrvSeries.map(::encodeHrvSeries)))
+            put("bodyBatteryReports", JSONArray(snapshot.bodyBatteryReports.map(::encodeBodyBatteryReport)))
+            put("heartRateZones", JSONArray(snapshot.heartRateZones.map(::encodeHeartRateZone)))
             put(
                 "loadedRanges",
                 JSONArray(
@@ -74,6 +80,11 @@ object SnapshotCodec {
             hrvSeries = root.optJSONArray("hrvSeries")?.objects().orEmpty()
                 .map(::decodeHrvSeries)
                 .sortedBy { it.date },
+            bodyBatteryReports = root.optJSONArray("bodyBatteryReports")?.objects().orEmpty()
+                .mapNotNull(::decodeBodyBatteryReport)
+                .sortedBy { it.date },
+            heartRateZones = root.optJSONArray("heartRateZones")?.objects().orEmpty()
+                .map(::decodeHeartRateZone),
             loadedRanges = decodeRanges(root.optJSONArray("loadedRanges")),
             loadedFrom = root.optStringOrNull("loadedFrom")?.let(::parseDate),
             loadedTo = root.optStringOrNull("loadedTo")?.let(::parseDate),
@@ -198,6 +209,16 @@ object SnapshotCodec {
         putOpt("avgStress", item.avgStress)
         putOpt("avgRespiration", item.avgRespiration)
         putOpt("awakeCount", item.awakeCount)
+        putOpt("needBaselineMinutes", item.needBaselineMinutes)
+        putOpt("nextNeedMinutes", item.nextNeedMinutes)
+        putOpt("scoreDurationQualifier", item.scoreDurationQualifier)
+        putOpt("scoreStressQualifier", item.scoreStressQualifier)
+        putOpt("scoreAwakeQualifier", item.scoreAwakeQualifier)
+        putOpt("scoreRestlessnessQualifier", item.scoreRestlessnessQualifier)
+        putOpt("spo2Average", item.spo2Average)
+        putOpt("spo2Lowest", item.spo2Lowest)
+        putOpt("spo2Highest", item.spo2Highest)
+        putOpt("breathingDisruptionSeverity", item.breathingDisruptionSeverity)
     }
 
     private fun decodeSleep(json: JSONObject): SleepRecord = SleepRecord(
@@ -217,6 +238,16 @@ object SnapshotCodec {
         avgStress = json.optDoubleOrNull("avgStress"),
         avgRespiration = json.optDoubleOrNull("avgRespiration"),
         awakeCount = json.optIntOrNull("awakeCount"),
+        needBaselineMinutes = json.optIntOrNull("needBaselineMinutes"),
+        nextNeedMinutes = json.optIntOrNull("nextNeedMinutes"),
+        scoreDurationQualifier = json.optStringOrNull("scoreDurationQualifier"),
+        scoreStressQualifier = json.optStringOrNull("scoreStressQualifier"),
+        scoreAwakeQualifier = json.optStringOrNull("scoreAwakeQualifier"),
+        scoreRestlessnessQualifier = json.optStringOrNull("scoreRestlessnessQualifier"),
+        spo2Average = json.optDoubleOrNull("spo2Average"),
+        spo2Lowest = json.optDoubleOrNull("spo2Lowest"),
+        spo2Highest = json.optDoubleOrNull("spo2Highest"),
+        breathingDisruptionSeverity = json.optStringOrNull("breathingDisruptionSeverity"),
     )
 
     private fun encodeHrv(item: HrvRecord): JSONObject = JSONObject().apply {
@@ -269,6 +300,21 @@ object SnapshotCodec {
         putOpt("cadence", item.cadence)
         putOpt("averagePowerWatts", item.averagePowerWatts)
         putOpt("normalizedPowerWatts", item.normalizedPowerWatts)
+        putOpt("description", item.description)
+        putOpt("minHeartRate", item.minHeartRate)
+        putOpt("averageMovingSpeedMps", item.averageMovingSpeedMps)
+        putOpt("minElevationMeters", item.minElevationMeters)
+        putOpt("maxElevationMeters", item.maxElevationMeters)
+        putOpt("averageElevationMeters", item.averageElevationMeters)
+        putOpt("maxVerticalSpeedMps", item.maxVerticalSpeedMps)
+        putOpt("bmrCalories", item.bmrCalories)
+        putOpt("waterEstimatedMl", item.waterEstimatedMl)
+        putOpt("moderateIntensityMinutes", item.moderateIntensityMinutes)
+        putOpt("vigorousIntensityMinutes", item.vigorousIntensityMinutes)
+        putOpt("directWorkoutFeel", item.directWorkoutFeel)
+        putOpt("directWorkoutRpe", item.directWorkoutRpe)
+        putOpt("lapCount", item.lapCount)
+        put("detailLoaded", item.detailLoaded)
         // 仅保存运动起点坐标，用于详情页在外部地图中打开运动开始地点。
         putOpt("startLatitude", item.startLatitude)
         putOpt("startLongitude", item.startLongitude)
@@ -318,6 +364,21 @@ object SnapshotCodec {
             cadence = json.optDoubleOrNull("cadence"),
             averagePowerWatts = json.optDoubleOrNull("averagePowerWatts"),
             normalizedPowerWatts = json.optDoubleOrNull("normalizedPowerWatts"),
+            description = json.optStringOrNull("description"),
+            minHeartRate = json.optDoubleOrNull("minHeartRate"),
+            averageMovingSpeedMps = json.optDoubleOrNull("averageMovingSpeedMps"),
+            minElevationMeters = json.optDoubleOrNull("minElevationMeters"),
+            maxElevationMeters = json.optDoubleOrNull("maxElevationMeters"),
+            averageElevationMeters = json.optDoubleOrNull("averageElevationMeters"),
+            maxVerticalSpeedMps = json.optDoubleOrNull("maxVerticalSpeedMps"),
+            bmrCalories = json.optDoubleOrNull("bmrCalories"),
+            waterEstimatedMl = json.optDoubleOrNull("waterEstimatedMl"),
+            moderateIntensityMinutes = json.optIntOrNull("moderateIntensityMinutes"),
+            vigorousIntensityMinutes = json.optIntOrNull("vigorousIntensityMinutes"),
+            directWorkoutFeel = json.optIntOrNull("directWorkoutFeel"),
+            directWorkoutRpe = json.optIntOrNull("directWorkoutRpe"),
+            lapCount = json.optIntOrNull("lapCount"),
+            detailLoaded = json.optBoolean("detailLoaded", false),
             startLatitude = json.optDoubleOrNull("startLatitude"),
             startLongitude = json.optDoubleOrNull("startLongitude"),
             locationName = json.optStringOrNull("locationName"),
@@ -450,6 +511,87 @@ object SnapshotCodec {
         }.orEmpty(),
     )
 
+    private fun encodeBodyBatteryReport(report: BodyBatteryReport): JSONObject = JSONObject().apply {
+        put("date", report.date.toString())
+        putOpt("charged", report.charged)
+        putOpt("drained", report.drained)
+        put(
+            "samples",
+            JSONArray().apply {
+                report.samples.forEach { sample ->
+                    put(JSONArray().put(sample.timestampMillis).put(sample.level))
+                }
+            },
+        )
+        put(
+            "events",
+            JSONArray().apply {
+                report.events.forEach { event ->
+                    put(
+                        JSONObject().apply {
+                            put("eventType", event.eventType)
+                            putOpt("startTimeMillis", event.startTimeMillis)
+                            putOpt("durationMillis", event.durationMillis)
+                            putOpt("impact", event.impact)
+                            putOpt("activityName", event.activityName)
+                            putOpt("activityType", event.activityType)
+                        },
+                    )
+                }
+            },
+        )
+    }
+
+    private fun decodeBodyBatteryReport(json: JSONObject): BodyBatteryReport? {
+        val date = parseDate(json.optString("date")) ?: return null
+        return BodyBatteryReport(
+            date = date,
+            charged = json.optIntOrNull("charged"),
+            drained = json.optIntOrNull("drained"),
+            samples = json.optJSONArray("samples")?.let { array ->
+                buildList {
+                    for (i in 0 until array.length()) {
+                        val pair = array.optJSONArray(i) ?: continue
+                        if (pair.length() < 2) continue
+                        val timestamp = pair.optLong(0)
+                        if (timestamp > 0L) add(BodyBatterySample(timestamp, pair.optInt(1)))
+                    }
+                }
+            }.orEmpty(),
+            events = json.optJSONArray("events")?.objects().orEmpty().mapNotNull { event ->
+                val type = event.optStringOrNull("eventType") ?: return@mapNotNull null
+                BodyBatteryEvent(
+                    eventType = type,
+                    startTimeMillis = event.optLongOrNull("startTimeMillis"),
+                    durationMillis = event.optLongOrNull("durationMillis"),
+                    impact = event.optIntOrNull("impact"),
+                    activityName = event.optStringOrNull("activityName"),
+                    activityType = event.optStringOrNull("activityType"),
+                )
+            },
+        )
+    }
+
+    private fun encodeHeartRateZone(zone: HeartRateZoneConfig): JSONObject = JSONObject().apply {
+        put("sport", zone.sport)
+        putOpt("trainingMethod", zone.trainingMethod)
+        putOpt("maxHeartRate", zone.maxHeartRate)
+        putOpt("restingHeartRate", zone.restingHeartRate)
+        putOpt("lactateThresholdHeartRate", zone.lactateThresholdHeartRate)
+        put("zoneFloors", JSONArray(zone.zoneFloors))
+    }
+
+    private fun decodeHeartRateZone(json: JSONObject): HeartRateZoneConfig = HeartRateZoneConfig(
+        sport = json.optString("sport", "DEFAULT"),
+        trainingMethod = json.optStringOrNull("trainingMethod"),
+        maxHeartRate = json.optIntOrNull("maxHeartRate"),
+        restingHeartRate = json.optIntOrNull("restingHeartRate"),
+        lactateThresholdHeartRate = json.optIntOrNull("lactateThresholdHeartRate"),
+        zoneFloors = json.optJSONArray("zoneFloors")?.let { array ->
+            buildList { for (i in 0 until array.length()) add(array.optInt(i)) }
+        }.orEmpty(),
+    )
+
     private fun decodeRanges(array: JSONArray?): List<DateRange> {
         if (array == null) return emptyList()
         val result = mutableListOf<DateRange>()
@@ -479,6 +621,9 @@ object SnapshotCodec {
 
     private fun JSONObject.optIntOrNull(key: String): Int? =
         if (!has(key) || isNull(key)) null else optInt(key)
+
+    private fun JSONObject.optLongOrNull(key: String): Long? =
+        if (!has(key) || isNull(key)) null else optLong(key)
 
     private fun JSONObject.optDoubleOrNull(key: String): Double? {
         if (!has(key) || isNull(key)) return null

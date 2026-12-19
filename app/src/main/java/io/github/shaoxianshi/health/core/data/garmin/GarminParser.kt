@@ -1,10 +1,15 @@
 package io.github.shaoxianshi.health.core.data.garmin
 
+import io.github.shaoxianshi.health.core.model.ActivityDetailPatch
 import io.github.shaoxianshi.health.core.model.ActivityRecord
+import io.github.shaoxianshi.health.core.model.BodyBatteryEvent
+import io.github.shaoxianshi.health.core.model.BodyBatteryReport
+import io.github.shaoxianshi.health.core.model.BodyBatterySample
 import io.github.shaoxianshi.health.core.model.BodyBatterySummary
 import io.github.shaoxianshi.health.core.model.DailyHealth
 import io.github.shaoxianshi.health.core.model.HeartRateSample
 import io.github.shaoxianshi.health.core.model.HeartRateSeries
+import io.github.shaoxianshi.health.core.model.HeartRateZoneConfig
 import io.github.shaoxianshi.health.core.model.HrvRecord
 import io.github.shaoxianshi.health.core.model.HrvSample
 import io.github.shaoxianshi.health.core.model.HrvSeries
@@ -130,7 +135,11 @@ object GarminParser {
 
     private fun parseSleepNight(item: JSONObject): SleepRecord? {
         val date = item.str("calendarDate")?.let(::parseDateOrNull) ?: return null
-        val overall = item.obj("sleepScores")?.obj("overall")
+        val scores = item.obj("sleepScores")
+        val overall = scores?.obj("overall")
+        val need = item.obj("sleepNeed")
+        val nextNeed = item.obj("nextSleepNeed")
+        fun scoreQualifier(key: String): String? = scores?.obj(key)?.str("qualifierKey")
         return SleepRecord(
             date = date,
             score = overall?.int("value"),
@@ -143,11 +152,21 @@ object GarminParser {
             napMinutes = item.int("napTimeSeconds")?.let(::secondsToWholeMinutes),
             start = item.long("sleepStartTimestampLocal")?.let(::localWallTime),
             end = item.long("sleepEndTimestampLocal")?.let(::localWallTime),
-            needMinutes = item.obj("sleepNeed")?.int("actual"),
+            needMinutes = need?.int("actual"),
             avgHeartRate = item.dbl("avgHeartRate"),
             avgStress = item.dbl("avgSleepStress"),
             avgRespiration = item.dbl("averageRespirationValue"),
             awakeCount = item.int("awakeCount"),
+            needBaselineMinutes = need?.int("baseline"),
+            nextNeedMinutes = nextNeed?.int("actual"),
+            scoreDurationQualifier = scoreQualifier("totalDuration"),
+            scoreStressQualifier = scoreQualifier("stress"),
+            scoreAwakeQualifier = scoreQualifier("awakeCount"),
+            scoreRestlessnessQualifier = scoreQualifier("restlessness"),
+            spo2Average = item.dbl("averageSpO2Value") ?: item.dbl("averageSpO2"),
+            spo2Lowest = item.dbl("lowestSpO2Value") ?: item.dbl("lowestSpO2"),
+            spo2Highest = item.dbl("highestSpO2Value") ?: item.dbl("highestSpO2"),
+            breathingDisruptionSeverity = item.str("breathingDisruptionSeverity"),
         )
     }
 
@@ -224,11 +243,137 @@ object GarminParser {
             cadence = cadence,
             averagePowerWatts = item.dbl("avgPower"),
             normalizedPowerWatts = item.dbl("normPower"),
+            description = item.str("description"),
+            minHeartRate = item.dbl("minHR"),
+            averageMovingSpeedMps = item.dbl("averageMovingSpeed"),
+            minElevationMeters = item.dbl("minElevation"),
+            maxElevationMeters = item.dbl("maxElevation"),
+            averageElevationMeters = item.dbl("avgElevation"),
+            maxVerticalSpeedMps = item.dbl("maxVerticalSpeed"),
+            bmrCalories = item.dbl("bmrCalories"),
+            waterEstimatedMl = item.dbl("waterEstimated"),
+            moderateIntensityMinutes = item.int("moderateIntensityMinutes"),
+            vigorousIntensityMinutes = item.int("vigorousIntensityMinutes"),
+            directWorkoutFeel = item.int("directWorkoutFeel"),
+            directWorkoutRpe = item.int("directWorkoutRpe"),
+            lapCount = item.int("lapCount"),
             startLatitude = item.dbl("startLatitude"),
             startLongitude = item.dbl("startLongitude"),
             locationName = item.str("locationName"),
             isFavorite = item.bool("isFavorite") ?: item.bool("favorite") ?: false,
             isPr = item.bool("isPR") ?: item.bool("pr") ?: false,
+        )
+    }
+
+    /** 单次运动详情接口：只提取列表接口里没有或更容易缺失的字段。 */
+    fun parseActivityDetail(json: String): ActivityDetailPatch {
+        val root = JSONObject(json)
+        val summary = root.obj("summaryDTO") ?: root
+        val metadata = root.obj("metadataDTO")
+        return ActivityDetailPatch(
+            description = root.str("description"),
+            minHeartRate = summary.dbl("minHR"),
+            averageMovingSpeedMps = summary.dbl("averageMovingSpeed"),
+            minElevationMeters = summary.dbl("minElevation"),
+            maxElevationMeters = summary.dbl("maxElevation"),
+            averageElevationMeters = summary.dbl("avgElevation"),
+            maxVerticalSpeedMps = summary.dbl("maxVerticalSpeed"),
+            bmrCalories = summary.dbl("bmrCalories"),
+            waterEstimatedMl = summary.dbl("waterEstimated"),
+            moderateIntensityMinutes = summary.int("moderateIntensityMinutes"),
+            vigorousIntensityMinutes = summary.int("vigorousIntensityMinutes"),
+            directWorkoutFeel = summary.int("directWorkoutFeel"),
+            directWorkoutRpe = summary.int("directWorkoutRpe"),
+            lapCount = metadata?.int("lapCount") ?: summary.int("lapCount"),
+        )
+    }
+
+    /** 用户心率区间配置（按运动类型，可能有 DEFAULT 默认配置）。 */
+    fun parseHeartRateZones(json: String): List<HeartRateZoneConfig> {
+        val array = topLevelArray(json, "heartRateZones") ?: return emptyList()
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val floors = listOf(
+                    item.int("zone1Floor"),
+                    item.int("zone2Floor"),
+                    item.int("zone3Floor"),
+                    item.int("zone4Floor"),
+                    item.int("zone5Floor"),
+                ).filterNotNull()
+                if (floors.isEmpty()) continue
+                add(
+                    HeartRateZoneConfig(
+                        sport = item.str("sport") ?: "DEFAULT",
+                        trainingMethod = item.str("trainingMethod"),
+                        maxHeartRate = item.int("maxHeartRateUsed"),
+                        restingHeartRate = item.int("restingHeartRateUsed"),
+                        lactateThresholdHeartRate = item.int("lactateThresholdHeartRateUsed"),
+                        zoneFloors = floors,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** 每日身体电量报告：日内采样点 + 睡眠/运动/压力/小睡等事件对电量的影响。 */
+    fun parseBodyBatteryReports(json: String): List<BodyBatteryReport> {
+        val array = topLevelArray(json, "bodyBatteryReports") ?: return emptyList()
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                parseBodyBatteryReport(item)?.let(::add)
+            }
+        }.sortedBy { it.date }
+    }
+
+    private fun parseBodyBatteryReport(item: JSONObject): BodyBatteryReport? {
+        val date = item.str("date")?.let(::parseDateOrNull) ?: item.str("calendarDate")?.let(::parseDateOrNull) ?: return null
+        var timestampIndex = 0
+        var levelIndex = 1
+        item.optJSONArray("bodyBatteryValueDescriptorDTOList")?.let { descriptors ->
+            for (i in 0 until descriptors.length()) {
+                val descriptor = descriptors.optJSONObject(i) ?: continue
+                when (descriptor.str("bodyBatteryValueDescriptorKey")) {
+                    "timestamp" -> timestampIndex = descriptor.int("bodyBatteryValueDescriptorIndex") ?: timestampIndex
+                    "bodyBatteryLevel" -> levelIndex = descriptor.int("bodyBatteryValueDescriptorIndex") ?: levelIndex
+                }
+            }
+        }
+        val samples = buildList {
+            val values = item.optJSONArray("bodyBatteryValuesArray") ?: return@buildList
+            for (i in 0 until values.length()) {
+                val row = values.optJSONArray(i) ?: continue
+                if (row.length() <= maxOf(timestampIndex, levelIndex)) continue
+                if (row.isNull(timestampIndex) || row.isNull(levelIndex)) continue
+                val timestamp = row.optLong(timestampIndex)
+                val level = row.optInt(levelIndex)
+                if (timestamp > 0L) add(BodyBatterySample(timestampMillis = timestamp, level = level))
+            }
+        }.sortedBy { it.timestampMillis }
+        val events = buildList {
+            val array = item.optJSONArray("bodyBatteryActivityEvent") ?: return@buildList
+            for (i in 0 until array.length()) {
+                val event = array.optJSONObject(i) ?: continue
+                val type = event.str("eventType") ?: continue
+                add(
+                    BodyBatteryEvent(
+                        eventType = type,
+                        startTimeMillis = event.str("eventStartTimeGmt")?.let(::parseGmtTimestampMillis),
+                        durationMillis = event.long("durationInMilliseconds"),
+                        impact = event.int("bodyBatteryImpact"),
+                        activityName = event.str("activityName"),
+                        activityType = event.str("activityType"),
+                    ),
+                )
+            }
+        }.sortedBy { it.startTimeMillis ?: Long.MAX_VALUE }
+        return BodyBatteryReport(
+            date = date,
+            charged = item.int("charged"),
+            drained = item.int("drained"),
+            samples = samples,
+            events = events,
         )
     }
 

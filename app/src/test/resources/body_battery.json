@@ -1,0 +1,33 @@
+[
+  {
+    "date": "2026-12-14",
+    "charged": 53,
+    "drained": 62,
+    "bodyBatteryValueDescriptorDTOList": [
+      { "bodyBatteryValueDescriptorIndex": 0, "bodyBatteryValueDescriptorKey": "timestamp" },
+      { "bodyBatteryValueDescriptorIndex": 1, "bodyBatteryValueDescriptorKey": "bodyBatteryLevel" }
+    ],
+    "bodyBatteryValuesArray": [
+      [1797215040000, 29],
+      [1797210304000, 5],
+      [1797232864000, 64],
+      [1797234600000, 61]
+    ],
+    "bodyBatteryActivityEvent": [
+      {
+        "eventType": "ACTIVITY",
+        "eventStartTimeGmt": "2026-12-13T23:49:12.0",
+        "durationInMilliseconds": 960000,
+        "bodyBatteryImpact": -5,
+        "activityName": "骑行",
+        "activityType": "cycling"
+      },
+      {
+        "eventType": "SLEEP",
+        "eventStartTimeGmt": "2026-12-13T17:05:04.0",
+        "durationInMilliseconds": 22560000,
+        "bodyBatteryImpact": 48
+      }
+    ]
+  }
+]

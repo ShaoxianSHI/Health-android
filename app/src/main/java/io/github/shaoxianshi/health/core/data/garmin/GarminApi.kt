@@ -1,8 +1,11 @@
 package io.github.shaoxianshi.health.core.data.garmin
 
+import io.github.shaoxianshi.health.core.model.ActivityDetailPatch
 import io.github.shaoxianshi.health.core.model.ActivityRecord
+import io.github.shaoxianshi.health.core.model.BodyBatteryReport
 import io.github.shaoxianshi.health.core.model.DailyHealth
 import io.github.shaoxianshi.health.core.model.GeoPoint
+import io.github.shaoxianshi.health.core.model.HeartRateZoneConfig
 import io.github.shaoxianshi.health.core.model.HeartRateSeries
 import io.github.shaoxianshi.health.core.model.HrvRecord
 import io.github.shaoxianshi.health.core.model.HrvSeries
@@ -148,6 +151,30 @@ class GarminApi(
     suspend fun fetchHrvSeries(token: String, date: LocalDate): HrvSeries = parse("hrv detail") {
         val json = getJson("/hrv-service/hrv/$date", token)
         GarminParser.parseHrvSeries(json, date)
+    }
+
+    /** 单次运动详情（RPE、主观感受、最低心率、海拔极值等）。 */
+    suspend fun fetchActivityDetail(token: String, activityId: Long): ActivityDetailPatch = parse("activity detail") {
+        GarminParser.parseActivityDetail(getJson("/activity-service/activity/$activityId", token))
+    }
+
+    /** 用户心率区间配置（每个运动类型一套，含 DEFAULT）。 */
+    suspend fun fetchHeartRateZones(token: String): List<HeartRateZoneConfig> = parse("heart rate zones") {
+        GarminParser.parseHeartRateZones(getJson("/biometric-service/heartRateZones/v2", token))
+    }
+
+    /** 每日身体电量报告：日内采样点与事件影响（单次最多 31 天）。 */
+    suspend fun fetchBodyBatteryReports(
+        token: String,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<BodyBatteryReport> = parse("body battery") {
+        GarminParser.parseBodyBatteryReports(
+            getJson(
+                "/wellness-service/wellness/bodyBattery/reports/daily?startDate=$from&endDate=$to",
+                token,
+            ),
+        )
     }
 
     /** 下载运动 FIT 压缩包并解析 GPS 轨迹（服务端降采样）。 */
